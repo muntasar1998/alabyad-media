@@ -269,40 +269,6 @@ app.get('/rss.xml', (req, res) => {
   res.type('application/rss+xml').send(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>الأبيض ميديا</title><link>${esc(req.protocol + '://' + req.get('host'))}</link><description>آخر الأخبار</description>${items}</channel></rss>`);
 });
 
-// ---------- إذاعة الأبيض FM: نشرة صوتية من أخبار الموقع ----------
-function speakable(t, max) {
-  t = String(t || '').replace(/https?:\/\/\S+/g, '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
-    .replace(/[«»"“”|•…]+/g, ' ').replace(/\s*[-–—]\s*/g, '، ').replace(/\s+/g, ' ').trim();
-  if (max && t.length > max) {
-    const cutAt = t.slice(0, max).search(/[.!؟?][^.!؟?]*$/);
-    t = cutAt > 60 ? t.slice(0, cutAt + 1) : t.slice(0, max).replace(/\s+\S*$/, '') + '.';
-  }
-  return t;
-}
-app.get('/api/fm', (req, res) => {
-  const visible = db.articles.filter((a) => !a.hidden);
-  const hour = Number(new Date().toLocaleString('en-US', { timeZone: 'Asia/Muscat', hour: 'numeric', hour12: false }));
-  const greet = hour >= 4 && hour < 12 ? 'صباح الخير' : hour < 18 ? 'مساء الخير' : 'مساء الخير، وأهلاً بكم في نشرة المساء';
-  const time = new Date().toLocaleTimeString('ar-OM', { timeZone: 'Asia/Muscat', hour: 'numeric', minute: '2-digit' });
-  const seg = [];
-  const used = new Set();
-  const news = (a) => { used.add(a.id); seg.push({ type: 'news', id: a.id, title: a.title, source: a.source, category: a.category,
-    text: `${speakable(a.title)}. ${a.summary ? speakable(a.summary, 220) : ''}`.trim() }); };
-  seg.push({ type: 'intro', text: `${greet}. أنتم تستمعون إلى إذاعة الأبيض إف إم، أخباركم لحظة بلحظة. الساعة الآن ${time} بتوقيت مسقط، وإليكم أبرز الأخبار.` });
-  const pinned = visible.filter((a) => a.pinned).slice(0, 3);
-  if (pinned.length) { seg.push({ type: 'section', text: 'نبدأ بالأخبار العاجلة.' }); pinned.forEach(news); }
-  const plan = [['local', 'من أخبار سلطنة عُمان', 4], ['arab', 'وإلى الأخبار العربية', 2], ['world', 'وفي الأخبار الدولية', 3],
-    ['economy', 'وننتقل إلى الاقتصاد', 2], ['sports', 'وفي الرياضة', 2], ['tech', 'وأخيراً، من عالم التقنية', 2]];
-  for (const [cat, intro, n] of plan) {
-    const items = visible.filter((a) => a.category === cat && !used.has(a.id)).slice(0, n);
-    if (!items.length) continue;
-    seg.push({ type: 'section', text: `${intro}.` });
-    items.forEach(news);
-  }
-  seg.push({ type: 'outro', text: 'وبهذا نصل إلى نهاية النشرة. تابعوا آخر الأخبار على موقع الأبيض ميديا، ونعود إليكم بنشرة جديدة بعد قليل.' });
-  res.json({ generatedAt: new Date().toISOString(), count: seg.filter((x) => x.type === 'news').length, segments: seg });
-});
-
 app.get('/health', (req, res) => res.json({ ok: true, articles: db.articles.length }));
 
 // ---------- لوحة التحكم ----------

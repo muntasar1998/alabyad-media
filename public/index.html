@@ -22,7 +22,6 @@
       <img src="/logo.svg" alt="" width="52" height="52">
       <span><b>الأبيض</b> ميديا<small>أخبارك لحظة بلحظة</small></span>
     </a>
-    <button class="fm-btn" id="fmOpen" aria-label="تشغيل إذاعة الأبيض FM"><span class="fm-dot"></span>الأبيض FM</button>
     <form id="searchForm" class="search" role="search">
       <input id="q" type="search" placeholder="ابحث في الأخبار…" aria-label="بحث">
       <button aria-label="بحث"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
@@ -48,25 +47,6 @@
     <p class="muted">© <span id="year"></span> الأبيض ميديا</p>
   </div>
 </footer>
-
-<div id="fm" class="fm" hidden>
-  <div class="wrap fm-in">
-    <div class="fm-brand">
-      <div class="fm-logo"><span>FM</span></div>
-      <div><b>الأبيض FM</b><small id="fmState">على الهواء</small></div>
-    </div>
-    <div class="fm-eq" id="fmEq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-    <div class="fm-now" id="fmNow" role="button" tabindex="0"><span class="fm-label">الآن</span><span id="fmTitle">جاري تجهيز النشرة…</span></div>
-    <div class="fm-ctrl">
-      <button id="fmPrev" aria-label="السابق">⏮</button>
-      <button id="fmPlay" class="fm-play" aria-label="تشغيل/إيقاف">▶</button>
-      <button id="fmNext" aria-label="التالي">⏭</button>
-      <button id="fmRate" class="fm-rate" aria-label="سرعة القراءة">1×</button>
-      <button id="fmClose" aria-label="إغلاق">✕</button>
-    </div>
-  </div>
-  <div class="fm-progress"><div id="fmBar"></div></div>
-</div>
 
 <div id="modal" class="modal" hidden>
   <div class="modal-box" role="dialog" aria-modal="true">
