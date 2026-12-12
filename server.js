@@ -17,7 +17,8 @@ try {
 const API_EVERY_MIN = parseInt(process.env.API_EVERY_MIN || '60', 10); // مصادر API تُجلب كل ساعة لتوفير الحصة اليومية
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'alabyad123';
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const IS_VERCEL = !!process.env.VERCEL; // على Vercel: لا يوجد خادم دائم ولا قرص دائم
+const DATA_DIR = process.env.DATA_DIR || (IS_VERCEL ? '/tmp/alabyad-data' : path.join(__dirname, 'data'));
 const FETCH_EVERY_MIN = parseInt(process.env.FETCH_EVERY_MIN || '15', 10);
 const MAX_ARTICLES = 2000;
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -213,10 +214,26 @@ async function fetchAll(force = false) {
 
 // ---------- الخادم ----------
 const app = express();
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 const publicArticle = ({ hidden, fetchedAt, ...a }) => a;
+
+// على Vercel: تُجلب الأخبار عند الزيارة إذا مر وقت التحديث (بدل المؤقت الدائم)
+let lastRun = 0;
+async function ensureFresh(req, res, next) {
+  if (!IS_VERCEL) return next();
+  const stale = Date.now() - lastRun > FETCH_EVERY_MIN * 60000;
+  if (stale && !fetching) {
+    lastRun = Date.now();
+    const job = fetchAll();
+    if (!db.articles.length) await job.catch(() => {});
+    else { try { require('@vercel/functions').waitUntil(job); } catch { job.catch(() => {}); } }
+  }
+  next();
+}
+app.use(['/api/home', '/api/articles', '/rss.xml'], ensureFresh);
 
 app.get('/api/categories', (req, res) => res.json(CATEGORIES));
 
@@ -255,27 +272,33 @@ app.get('/rss.xml', (req, res) => {
 app.get('/health', (req, res) => res.json({ ok: true, articles: db.articles.length }));
 
 // ---------- لوحة التحكم ----------
-const sessions = new Map(); // token -> expiry
+// رمز دخول موقّع (يعمل حتى مع عدة نسخ من الخادم)
+const sign = (exp) => crypto.createHmac('sha256', 'am:' + ADMIN_PASSWORD).update(String(exp)).digest('hex');
+const makeToken = () => { const exp = Date.now() + 7 * 24 * 3600 * 1000; return `${exp}.${sign(exp)}`; };
+function validToken(t) {
+  const [exp, sig] = String(t || '').split('.');
+  if (!exp || !sig || Number(exp) < Date.now()) return false;
+  const a = Buffer.from(sig), b = Buffer.from(sign(exp));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 function getCookie(req, name) {
   const m = (req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).find(([k]) => k === name);
   return m ? decodeURIComponent(m[1]) : null;
 }
 function requireAdmin(req, res, next) {
   const t = getCookie(req, 'am_admin');
-  if (t && sessions.get(t) > Date.now()) return next();
+  if (validToken(t)) return next();
   res.status(401).json({ error: 'غير مصرح' });
 }
 app.post('/api/admin/login', (req, res) => {
   const pw = String((req.body && req.body.password) || '');
   const a = Buffer.from(pw), b = Buffer.from(ADMIN_PASSWORD);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: 'كلمة المرور غير صحيحة' });
-  const token = crypto.randomBytes(24).toString('hex');
-  sessions.set(token, Date.now() + 7 * 24 * 3600 * 1000);
-  res.setHeader('Set-Cookie', `am_admin=${token}; HttpOnly; Path=/; Max-Age=604800; SameSite=Lax`);
+  const token = makeToken();
+  res.setHeader('Set-Cookie', `am_admin=${token}; HttpOnly; Path=/; Max-Age=604800; SameSite=Lax${req.secure || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
   res.json({ ok: true });
 });
 app.post('/api/admin/logout', (req, res) => {
-  sessions.delete(getCookie(req, 'am_admin'));
   res.setHeader('Set-Cookie', 'am_admin=; Path=/; Max-Age=0');
   res.json({ ok: true });
 });
@@ -377,7 +400,9 @@ app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'adm
 
 // ---------- التشغيل ----------
 loadDb();
-app.listen(PORT, () => {
+module.exports = app;
+
+if (require.main === module && !IS_VERCEL) app.listen(PORT, () => {
   console.log(`الأبيض ميديا يعمل على المنفذ ${PORT}`);
   if (ADMIN_PASSWORD === 'alabyad123') console.log('⚠️ غيّر كلمة مرور لوحة التحكم عبر المتغير ADMIN_PASSWORD');
   fetchAll();
