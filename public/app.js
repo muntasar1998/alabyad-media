@@ -161,7 +161,7 @@ function route() {
 
 // ===================== إذاعة الأبيض FM =====================
 // تقرأ نشرة من أخبار الموقع بصوت عربي من جهاز الزائر، وتتجدد تلقائياً
-const FM = { segs: [], i: 0, playing: false, rate: 1, voice: null, chunks: [], ci: 0, token: 0, audio: null, tts: false, el: new Audio(), voiceName: '' };
+const FM = { segs: [], i: 0, playing: false, rate: 1, voice: null, chunks: [], ci: 0, token: 0, audio: null };
 const synth = window.speechSynthesis;
 
 function pickVoice() {
@@ -200,47 +200,31 @@ function splitText(t) { // تقسيم النص لجمل قصيرة (متصفح �
 async function fmLoad() {
   $('#fmTitle').textContent = 'جاري تجهيز النشرة…';
   const d = await fetch('/api/fm').then((r) => r.json());
-  FM.segs = d.segments; FM.i = 0; FM.tts = !!d.tts; FM.voiceName = d.voiceName || '';
+  FM.segs = d.segments; FM.i = 0;
 }
 
 function fmUI() {
   const s = FM.segs[FM.i];
   $('#fm').classList.toggle('playing', FM.playing);
   $('#fmPlay').textContent = FM.playing ? '⏸' : '▶';
-  $('#fmState').textContent = FM.playing ? (FM.tts && FM.voiceName ? `● على الهواء · ${FM.voiceName}` : '● على الهواء') : 'متوقف';
+  $('#fmState').textContent = FM.playing ? '● على الهواء' : 'متوقف';
   if (s) $('#fmTitle').textContent = s.type === 'news' ? `${s.title} — ${s.source}` : s.text;
   $('#fmBar').style.width = FM.segs.length ? `${((FM.i + 1) / FM.segs.length) * 100}%` : '0';
 }
 
 async function fmPlaySeg() {
   const my = ++FM.token;
-  synth && synth.cancel(); FM.el.pause();
+  synth.cancel();
   if (FM.i >= FM.segs.length) { // نهاية النشرة: نجلب نشرة جديدة ونكمل
     await fmLoad(); if (my !== FM.token || !FM.playing) return;
   }
   const s = FM.segs[FM.i];
   fmUI();
   if (s.type === 'intro' || s.type === 'section') { await chime(); if (my !== FM.token || !FM.playing) return; }
-  const next = () => setTimeout(() => { if (my === FM.token && FM.playing) { FM.i++; fmPlaySeg(); } }, s.type === 'news' ? 600 : 250);
-  // تجهيز مقطع الخبر التالي مسبقاً حتى لا يكون هناك انتظار
-  const nx = FM.segs[FM.i + 1]; if (FM.tts && nx && nx.audio) fetch(nx.audio).catch(() => {});
-  if (FM.tts && s.audio) {
-    const el = FM.el;
-    el.onended = next;
-    el.onerror = () => { if (my === FM.token) deviceSpeak(s.text, my, next); }; // احتياط: صوت الجهاز
-    el.src = s.audio; el.playbackRate = FM.rate;
-    el.play().catch(() => { if (my === FM.token) deviceSpeak(s.text, my, next); });
-    return;
-  }
-  deviceSpeak(s.text, my, next);
-}
-
-function deviceSpeak(text, my, done) {
-  if (!synth) return done();
-  FM.chunks = splitText(text); FM.ci = 0;
+  FM.chunks = splitText(s.text); FM.ci = 0;
   const speakNext = () => {
     if (my !== FM.token || !FM.playing) return;
-    if (FM.ci >= FM.chunks.length) return done();
+    if (FM.ci >= FM.chunks.length) { setTimeout(() => { if (my === FM.token && FM.playing) { FM.i++; fmPlaySeg(); } }, s.type === 'news' ? 700 : 300); return; }
     const u = new SpeechSynthesisUtterance(FM.chunks[FM.ci++]);
     u.lang = (FM.voice && FM.voice.lang) || 'ar-SA'; if (FM.voice) u.voice = FM.voice;
     u.rate = FM.rate; u.pitch = 1;
@@ -251,20 +235,19 @@ function deviceSpeak(text, my, done) {
 }
 
 async function fmStart() {
+  if (!synth) { alert('متصفحك لا يدعم القراءة الصوتية. جرّب متصفح كروم أو سفاري.'); return; }
   $('#fm').hidden = false; document.body.classList.add('fm-on');
   if (!FM.segs.length) await fmLoad();
-  if (!FM.tts && !synth) { alert('متصفحك لا يدعم القراءة الصوتية. جرّب متصفح كروم أو سفاري.'); return; }
-  FM.el.play().catch(() => {}); FM.el.pause(); // فتح الصوت على الجوال من ضغطة المستخدم
   if (!FM.voice) pickVoice();
   FM.playing = true; fmPlaySeg();
 }
-function fmPause() { FM.playing = false; FM.token++; synth && synth.cancel(); FM.el.pause(); fmUI(); }
+function fmPause() { FM.playing = false; FM.token++; synth && synth.cancel(); fmUI(); }
 
 $('#fmOpen').onclick = () => (FM.playing ? fmPause() : fmStart());
 $('#fmPlay').onclick = () => (FM.playing ? fmPause() : fmStart());
 $('#fmNext').onclick = () => { FM.i = Math.min(FM.i + 1, FM.segs.length); if (FM.playing) fmPlaySeg(); else fmUI(); };
 $('#fmPrev').onclick = () => { FM.i = Math.max(FM.i - 1, 0); if (FM.playing) fmPlaySeg(); else fmUI(); };
-$('#fmRate').onclick = () => { FM.rate = FM.rate === 1 ? 1.25 : FM.rate === 1.25 ? 0.85 : 1; $('#fmRate').textContent = `${FM.rate}×`; if (FM.tts) FM.el.playbackRate = FM.rate; else if (FM.playing) fmPlaySeg(); };
+$('#fmRate').onclick = () => { FM.rate = FM.rate === 1 ? 1.25 : FM.rate === 1.25 ? 0.85 : 1; $('#fmRate').textContent = `${FM.rate}×`; if (FM.playing) fmPlaySeg(); };
 $('#fmClose').onclick = () => { fmPause(); $('#fm').hidden = true; document.body.classList.remove('fm-on'); };
 $('#fmNow').onclick = async () => {
   const s = FM.segs[FM.i]; if (!s || !s.id) return;
