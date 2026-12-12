@@ -64,7 +64,6 @@ function loadDb() {
     };
   }
   db.settings = db.settings || { apiKey: '', apiProvider: 'auto' };
-  db.settings.telegram = db.settings.telegram || { token: '', chatId: '', enabled: false, since: null };
   db.sources.forEach((s) => { s.type = s.type || 'rss'; });
   if (getApiKey()) ensureApiSources();
   saveDb();
@@ -209,62 +208,8 @@ async function fetchAll(force = false) {
     }
     saveDb();
     console.log(`[${new Date().toISOString()}] تم جلب ${total} خبر جديد`);
-    postToTelegram().catch((e) => console.log('Telegram:', e.message));
   } finally { fetching = false; }
   return { added: total };
-}
-
-// ---------- النشر التلقائي في قناة تيليجرام ----------
-const SITE_URL = process.env.SITE_URL || 'https://alabyadmedia.com';
-const MAX_AGE_HOURS = 6; // لا يُنشر خبر أقدم من 6 ساعات
-const tgCfg = () => {
-  const t = db.settings.telegram;
-  return { token: process.env.TELEGRAM_BOT_TOKEN || t.token, chatId: process.env.TELEGRAM_CHAT_ID || t.chatId, enabled: t.enabled };
-};
-const tgReady = () => { const c = tgCfg(); return !IS_VERCEL && c.enabled && c.token && c.chatId; };
-const escTg = (s) => String(s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-const CAT_TAG = { local: '#محليات', arab: '#عربي', world: '#دولي', economy: '#اقتصاد', sports: '#رياضة', tech: '#تقنية' };
-
-async function tgCall(method, body) {
-  const { token } = tgCfg();
-  const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
-  });
-  const data = await r.json().catch(() => ({}));
-  if (!data.ok) throw new Error(data.description || `HTTP ${r.status}`);
-  return data.result;
-}
-
-async function sendArticle(a) {
-  const { chatId } = tgCfg();
-  const text = `${a.pinned ? '🔴 <b>عاجل</b>\n' : ''}<b>${escTg(a.title)}</b>\n\n${a.summary ? escTg(a.summary) + '\n\n' : ''}📰 ${escTg(a.source)} · ${CAT_TAG[a.category] || ''}`;
-  const reply_markup = { inline_keyboard: [[{ text: 'اقرأ الخبر كاملاً', url: a.link }, { text: 'الأبيض ميديا', url: SITE_URL }]] };
-  if (a.image) {
-    try { return await tgCall('sendPhoto', { chat_id: chatId, photo: a.image, caption: text.slice(0, 1024), parse_mode: 'HTML', reply_markup }); }
-    catch { /* إذا فشلت الصورة نرسل نصاً */ }
-  }
-  return tgCall('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', reply_markup, link_preview_options: { is_disabled: true } });
-}
-
-let tgBusy = false;
-async function postToTelegram() {
-  if (!tgReady() || tgBusy) return;
-  tgBusy = true;
-  try {
-    const t = db.settings.telegram;
-    const since = new Date(t.since || 0), cutoff = Date.now() - MAX_AGE_HOURS * 3600000;
-    const fresh = (a) => !a.hidden && !a.tgPosted && new Date(a.fetchedAt) >= since && new Date(a.published) >= cutoff;
-    // كل الأخبار المثبتة الجديدة (حتى 3)، وخبر محلي واحد في كل دورة
-    const queue = [
-      ...db.articles.filter((a) => a.pinned && !a.hidden && !a.tgPosted && new Date(a.fetchedAt) >= since).slice(0, 3),
-      ...db.articles.filter((a) => !a.pinned && a.category === 'local' && fresh(a)).slice(0, 1),
-    ];
-    for (const a of queue) {
-      try { await sendArticle(a); a.tgPosted = true; t.lastPost = new Date().toISOString(); t.lastError = null; }
-      catch (e) { t.lastError = String(e.message).slice(0, 200); break; }
-    }
-    if (queue.length) saveDb();
-  } finally { tgBusy = false; }
 }
 
 // ---------- الخادم ----------
@@ -273,7 +218,7 @@ app.set('trust proxy', 1);
 app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-const publicArticle = ({ hidden, fetchedAt, tgPosted, ...a }) => a;
+const publicArticle = ({ hidden, fetchedAt, ...a }) => a;
 
 // على Vercel: تُجلب الأخبار عند الزيارة إذا مر وقت التحديث (بدل المؤقت الدائم)
 let lastRun = 0;
@@ -424,34 +369,6 @@ app.post('/api/admin/settings', requireAdmin, async (req, res) => {
   saveDb();
   res.json({ ok: true });
 });
-app.get('/api/admin/telegram', requireAdmin, (req, res) => {
-  const c = tgCfg(), t = db.settings.telegram;
-  res.json({ token: c.token ? c.token.slice(0, 6) + '••••••' + c.token.slice(-4) : '', chatId: c.chatId || '', enabled: !!t.enabled,
-    lastPost: t.lastPost || null, lastError: t.lastError || null, posted: db.articles.filter((a) => a.tgPosted).length, vercel: IS_VERCEL });
-});
-app.post('/api/admin/telegram', requireAdmin, (req, res) => {
-  const t = db.settings.telegram, { token, chatId, enabled } = req.body || {};
-  if (typeof token === 'string' && token.trim() && !token.includes('•')) t.token = token.trim();
-  if (typeof chatId === 'string') t.chatId = chatId.trim();
-  if (typeof enabled === 'boolean') { if (enabled && !t.enabled) t.since = new Date().toISOString(); t.enabled = enabled; }
-  saveDb();
-  res.json({ ok: true });
-});
-app.post('/api/admin/telegram/test', requireAdmin, async (req, res) => {
-  try {
-    const c = tgCfg();
-    if (!c.token || !c.chatId) throw new Error('أدخل رمز البوت ومعرّف القناة أولاً');
-    await tgCall('sendMessage', { chat_id: c.chatId, text: '✅ تم ربط قناة <b>الأبيض ميديا</b> بنجاح — ستصل الأخبار هنا تلقائياً.', parse_mode: 'HTML' });
-    res.json({ ok: true });
-  } catch (e) { res.json({ ok: false, error: String(e.message).slice(0, 200) }); }
-});
-app.post('/api/admin/telegram/post/:id', requireAdmin, async (req, res) => {
-  const a = db.articles.find((x) => x.id === req.params.id);
-  if (!a) return res.status(404).json({ error: 'غير موجود' });
-  try { if (!tgCfg().token || !tgCfg().chatId) throw new Error('تيليجرام غير مضبوط'); await sendArticle(a); a.tgPosted = true; saveDb(); res.json({ ok: true }); }
-  catch (e) { res.json({ ok: false, error: String(e.message).slice(0, 200) }); }
-});
-
 app.post('/api/admin/test-api', requireAdmin, async (req, res) => {
   try {
     const items = await fetchApi(String((req.body && req.body.query) || 'عمان'));
@@ -468,7 +385,7 @@ app.get('/api/admin/articles', requireAdmin, (req, res) => {
 app.patch('/api/admin/articles/:id', requireAdmin, (req, res) => {
   const a = db.articles.find((x) => x.id === req.params.id);
   if (!a) return res.status(404).json({ error: 'غير موجود' });
-  if (typeof req.body.pinned === 'boolean') { a.pinned = req.body.pinned; if (a.pinned && !a.tgPosted) { a.fetchedAt = new Date().toISOString(); setTimeout(() => postToTelegram().catch(() => {}), 500); } }
+  if (typeof req.body.pinned === 'boolean') a.pinned = req.body.pinned;
   if (typeof req.body.hidden === 'boolean') a.hidden = req.body.hidden;
   saveDb();
   res.json(a);

@@ -95,18 +95,6 @@ th{color:var(--muted);font-weight:700;font-size:13px}
         <p style="color:var(--muted);font-size:13px;margin:10px 0 0" id="apiInfo"></p>
       </div>
 
-      <div class="panel" id="tgPanel">
-        <h2>النشر التلقائي في تيليجرام <label class="switch" title="تشغيل/إيقاف"><input type="checkbox" id="tgEnabled"><span></span></label></h2>
-        <form class="add" id="tgForm" style="grid-template-columns:2fr 1fr auto auto">
-          <input id="tgToken" placeholder="رمز البوت من BotFather" dir="ltr" autocomplete="off">
-          <input id="tgChat" placeholder="معرّف القناة مثل @alabyadmedia" dir="ltr">
-          <button type="button" class="btn light" id="tgTest">إرسال تجربة</button>
-          <button class="btn">حفظ</button>
-        </form>
-        <div class="note" id="tgNote"></div>
-        <p style="color:var(--muted);font-size:13px;margin:10px 0 0" id="tgInfo"></p>
-      </div>
-
       <div class="panel">
         <h2>إضافة مصدر جديد</h2>
         <form class="add" id="addForm">
@@ -166,7 +154,7 @@ async function showApp() {
   $('#loginView').hidden = true; $('#appView').hidden = false;
   CATS = await fetch('/api/categories').then((r) => r.json());
   $('#catSel').innerHTML = CATS.map((c) => `<option value="${c.id}">${c.name}</option>`).join('');
-  loadStats(); loadSources(); loadSettings(); loadTelegram();
+  loadStats(); loadSources(); loadSettings();
 }
 
 async function loadSettings() {
@@ -195,34 +183,6 @@ $('#srcType').onchange = (e) => {
   $('#srcUrl').placeholder = e.target.value === 'api' ? 'كلمة البحث (مثال: نخل OR وادي الأبيض)' : 'رابط RSS للمصدر https://…';
   $('#srcUrl').dir = e.target.value === 'api' ? 'rtl' : 'ltr';
   $('#testBtn').hidden = e.target.value === 'api';
-};
-
-
-async function loadTelegram() {
-  const t = await api('/api/admin/telegram');
-  if (t.vercel) { $('#tgPanel').innerHTML = '<h2>النشر في تيليجرام</h2><p style="color:var(--muted)">النشر التلقائي يعمل من الموقع الأساسي alabyadmedia.com فقط (حتى لا تتكرر المنشورات).</p>'; return; }
-  $('#tgToken').value = t.token; $('#tgChat').value = t.chatId; $('#tgEnabled').checked = t.enabled;
-  const parts = [t.enabled ? '🟢 النشر التلقائي يعمل' : '⚪ النشر التلقائي متوقف'];
-  parts.push(`المنشورات: ${t.posted}`);
-  if (t.lastPost) parts.push('آخر نشر: ' + fmt(t.lastPost));
-  if (t.lastError) parts.push(`<span class="err">آخر خطأ: ${esc(t.lastError)}</span>`);
-  $('#tgInfo').innerHTML = parts.join(' · ') + '<br>يُنشر في كل تحديث: الأخبار المثبتة 📌 فوراً + خبر محلي واحد (أحدث من 6 ساعات).';
-}
-$('#tgForm').onsubmit = async (e) => {
-  e.preventDefault();
-  await api('/api/admin/telegram', { method: 'POST', body: { token: $('#tgToken').value.trim(), chatId: $('#tgChat').value.trim() } });
-  toast('تم حفظ إعدادات تيليجرام'); loadTelegram();
-};
-$('#tgTest').onclick = async () => {
-  const note = $('#tgNote'); note.style.display = 'block'; note.textContent = 'جاري الإرسال…';
-  await api('/api/admin/telegram', { method: 'POST', body: { token: $('#tgToken').value.trim(), chatId: $('#tgChat').value.trim() } });
-  const r = await api('/api/admin/telegram/test', { method: 'POST' });
-  note.innerHTML = r.ok ? '✅ وصلت رسالة التجربة للقناة. فعّل زر التشغيل لبدء النشر التلقائي.' : `❌ ${esc(r.error)}<br><small>تأكد أن البوت مضاف كمشرف في القناة وأن المعرّف يبدأ بـ @</small>`;
-  loadTelegram();
-};
-$('#tgEnabled').onchange = async (e) => {
-  await api('/api/admin/telegram', { method: 'POST', body: { enabled: e.target.checked } });
-  toast(e.target.checked ? 'تم تشغيل النشر التلقائي' : 'تم إيقاف النشر التلقائي'); loadTelegram();
 };
 
 async function loadStats() {
@@ -256,7 +216,6 @@ async function loadArticles() {
     <td style="white-space:nowrap">
       <button class="btn light sm pin">${a.pinned ? 'إلغاء التثبيت' : '📌 تثبيت'}</button>
       <button class="btn light sm hide">${a.hidden ? 'إظهار' : '🙈 إخفاء'}</button>
-      <button class="btn light sm tg" title="إرسال لتيليجرام">✈️</button>
       <button class="btn red sm delA">حذف</button>
     </td>
   </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--muted)">لا توجد أخبار</td></tr>';
@@ -323,7 +282,6 @@ $('#artBody').addEventListener('click', async (e) => {
   const id = tr.dataset.id;
   if (e.target.classList.contains('pin')) await api('/api/admin/articles/' + id, { method: 'PATCH', body: { pinned: !tr.querySelector('a').textContent.startsWith('📌') } });
   else if (e.target.classList.contains('hide')) await api('/api/admin/articles/' + id, { method: 'PATCH', body: { hidden: !tr.classList.contains('row-hidden') } });
-  else if (e.target.classList.contains('tg')) { const r = await api('/api/admin/telegram/post/' + id, { method: 'POST' }); toast(r.ok ? 'تم النشر في تيليجرام ✈️' : r.error); return; }
   else if (e.target.classList.contains('delA')) { if (!confirm('حذف الخبر نهائياً؟')) return; await api('/api/admin/articles/' + id, { method: 'DELETE' }); }
   else return;
   loadArticles();
