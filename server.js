@@ -65,7 +65,6 @@ function loadDb() {
   }
   db.settings = db.settings || { apiKey: '', apiProvider: 'auto' };
   db.settings.telegram = db.settings.telegram || { token: '', chatId: '', enabled: false, since: null };
-  db.settings.webhook = db.settings.webhook || { url: '', enabled: false, since: null };
   db.sources.forEach((s) => { s.type = s.type || 'rss'; });
   if (getApiKey()) ensureApiSources();
   saveDb();
@@ -210,7 +209,7 @@ async function fetchAll(force = false) {
     }
     saveDb();
     console.log(`[${new Date().toISOString()}] تم جلب ${total} خبر جديد`);
-    postToSocial().catch((e) => console.log('Social:', e.message));
+    postToTelegram().catch((e) => console.log('Telegram:', e.message));
   } finally { fetching = false; }
   return { added: total };
 }
@@ -247,49 +246,25 @@ async function sendArticle(a) {
   return tgCall('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', reply_markup, link_preview_options: { is_disabled: true } });
 }
 
-// ---------- الإرسال إلى Make (قناة واتساب) عبر Webhook ----------
-const whCfg = () => { const w = db.settings.webhook; return { url: process.env.MAKE_WEBHOOK_URL || w.url, enabled: w.enabled }; };
-function waText(a) {
-  return `${a.pinned ? '🔴 *عاجل*\n' : ''}*${a.title}*\n\n${a.summary ? a.summary + '\n\n' : ''}📰 ${a.source}\n🔗 ${a.link}\n\n🌐 الأبيض ميديا: ${SITE_URL}`;
-}
-async function sendWebhook(a, test = false) {
-  const { url } = whCfg();
-  const r = await fetch(url, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
-    body: JSON.stringify({ test, title: a.title, summary: a.summary || '', link: a.link, image: a.image || '', hasImage: !!a.image,
-      source: a.source, category: a.category, pinned: !!a.pinned, text: waText(a), site: SITE_URL, published: a.published }),
-  });
-  if (!r.ok) throw new Error(`HTTP ${r.status} ${(await r.text()).slice(0, 100)}`);
-}
-
-// ---------- محرك النشر في المنصات ----------
-const CHANNELS = [
-  { key: 'telegram', flag: 'tgPosted', ready: () => tgReady(), send: (a) => sendArticle(a) },
-  { key: 'webhook', flag: 'whPosted', ready: () => { const c = whCfg(); return !IS_VERCEL && c.enabled && c.url; }, send: (a) => sendWebhook(a) },
-];
-let socialBusy = false;
-async function postToSocial() {
-  if (socialBusy) return;
-  socialBusy = true;
+let tgBusy = false;
+async function postToTelegram() {
+  if (!tgReady() || tgBusy) return;
+  tgBusy = true;
   try {
-    let changed = false;
-    for (const ch of CHANNELS) {
-      if (!ch.ready()) continue;
-      const st = db.settings[ch.key];
-      const since = new Date(st.since || 0), cutoff = Date.now() - MAX_AGE_HOURS * 3600000;
-      const open = (a) => !a.hidden && !a[ch.flag] && new Date(a.fetchedAt) >= since;
-      // الأخبار المثبتة الجديدة (حتى 3) + خبر محلي واحد أحدث من 6 ساعات في كل دورة
-      const queue = [
-        ...db.articles.filter((a) => a.pinned && open(a)).slice(0, 3),
-        ...db.articles.filter((a) => !a.pinned && a.category === 'local' && open(a) && new Date(a.published) >= cutoff).slice(0, 1),
-      ];
-      for (const a of queue) {
-        try { await ch.send(a); a[ch.flag] = true; st.lastPost = new Date().toISOString(); st.lastError = null; changed = true; }
-        catch (e) { st.lastError = String(e.message).slice(0, 200); changed = true; break; }
-      }
+    const t = db.settings.telegram;
+    const since = new Date(t.since || 0), cutoff = Date.now() - MAX_AGE_HOURS * 3600000;
+    const fresh = (a) => !a.hidden && !a.tgPosted && new Date(a.fetchedAt) >= since && new Date(a.published) >= cutoff;
+    // كل الأخبار المثبتة الجديدة (حتى 3)، وخبر محلي واحد في كل دورة
+    const queue = [
+      ...db.articles.filter((a) => a.pinned && !a.hidden && !a.tgPosted && new Date(a.fetchedAt) >= since).slice(0, 3),
+      ...db.articles.filter((a) => !a.pinned && a.category === 'local' && fresh(a)).slice(0, 1),
+    ];
+    for (const a of queue) {
+      try { await sendArticle(a); a.tgPosted = true; t.lastPost = new Date().toISOString(); t.lastError = null; }
+      catch (e) { t.lastError = String(e.message).slice(0, 200); break; }
     }
-    if (changed) saveDb();
-  } finally { socialBusy = false; }
+    if (queue.length) saveDb();
+  } finally { tgBusy = false; }
 }
 
 // ---------- الخادم ----------
@@ -298,7 +273,7 @@ app.set('trust proxy', 1);
 app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-const publicArticle = ({ hidden, fetchedAt, tgPosted, whPosted, ...a }) => a;
+const publicArticle = ({ hidden, fetchedAt, tgPosted, ...a }) => a;
 
 // على Vercel: تُجلب الأخبار عند الزيارة إذا مر وقت التحديث (بدل المؤقت الدائم)
 let lastRun = 0;
@@ -477,35 +452,6 @@ app.post('/api/admin/telegram/post/:id', requireAdmin, async (req, res) => {
   catch (e) { res.json({ ok: false, error: String(e.message).slice(0, 200) }); }
 });
 
-app.get('/api/admin/webhook', requireAdmin, (req, res) => {
-  const c = whCfg(), w = db.settings.webhook;
-  res.json({ url: c.url ? c.url.replace(/(.{28}).+(.{4})$/, '$1••••$2') : '', enabled: !!w.enabled, fromEnv: !!process.env.MAKE_WEBHOOK_URL,
-    lastPost: w.lastPost || null, lastError: w.lastError || null, posted: db.articles.filter((a) => a.whPosted).length, vercel: IS_VERCEL });
-});
-app.post('/api/admin/webhook', requireAdmin, (req, res) => {
-  const w = db.settings.webhook, { url, enabled } = req.body || {};
-  if (typeof url === 'string' && /^https:\/\//.test(url.trim()) && !url.includes('•')) w.url = url.trim();
-  if (url === '') w.url = '';
-  if (typeof enabled === 'boolean') { if (enabled && !w.enabled) w.since = new Date().toISOString(); w.enabled = enabled; }
-  saveDb();
-  res.json({ ok: true });
-});
-app.post('/api/admin/webhook/test', requireAdmin, async (req, res) => {
-  try {
-    if (!whCfg().url) throw new Error('أدخل رابط Webhook من Make أولاً');
-    const a = db.articles.find((x) => x.image && !x.hidden) || db.articles[0];
-    if (!a) throw new Error('لا توجد أخبار للتجربة');
-    await sendWebhook(a, true);
-    res.json({ ok: true, title: a.title });
-  } catch (e) { res.json({ ok: false, error: String(e.message).slice(0, 200) }); }
-});
-app.post('/api/admin/webhook/post/:id', requireAdmin, async (req, res) => {
-  const a = db.articles.find((x) => x.id === req.params.id);
-  if (!a) return res.status(404).json({ error: 'غير موجود' });
-  try { if (!whCfg().url) throw new Error('Make غير مضبوط'); await sendWebhook(a); a.whPosted = true; saveDb(); res.json({ ok: true }); }
-  catch (e) { res.json({ ok: false, error: String(e.message).slice(0, 200) }); }
-});
-
 app.post('/api/admin/test-api', requireAdmin, async (req, res) => {
   try {
     const items = await fetchApi(String((req.body && req.body.query) || 'عمان'));
@@ -522,7 +468,7 @@ app.get('/api/admin/articles', requireAdmin, (req, res) => {
 app.patch('/api/admin/articles/:id', requireAdmin, (req, res) => {
   const a = db.articles.find((x) => x.id === req.params.id);
   if (!a) return res.status(404).json({ error: 'غير موجود' });
-  if (typeof req.body.pinned === 'boolean') { a.pinned = req.body.pinned; if (a.pinned && !a.tgPosted) { a.fetchedAt = new Date().toISOString(); setTimeout(() => postToSocial().catch(() => {}), 500); } }
+  if (typeof req.body.pinned === 'boolean') { a.pinned = req.body.pinned; if (a.pinned && !a.tgPosted) { a.fetchedAt = new Date().toISOString(); setTimeout(() => postToTelegram().catch(() => {}), 500); } }
   if (typeof req.body.hidden === 'boolean') a.hidden = req.body.hidden;
   saveDb();
   res.json(a);
