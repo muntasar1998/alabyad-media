@@ -64,6 +64,7 @@ function loadDb() {
     };
   }
   db.settings = db.settings || { apiKey: '', apiProvider: 'auto' };
+  db.settings.tts = db.settings.tts || { key: '', region: '', voice: 'ar-OM-AbdullahNeural' };
   db.sources.forEach((s) => { s.type = s.type || 'rss'; });
   if (getApiKey()) ensureApiSources();
   saveDb();
@@ -269,6 +270,49 @@ app.get('/rss.xml', (req, res) => {
   res.type('application/rss+xml').send(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>الأبيض ميديا</title><link>${esc(req.protocol + '://' + req.get('host'))}</link><description>آخر الأخبار</description>${items}</channel></rss>`);
 });
 
+// ---------- صوت المذيع البشري (Microsoft Azure Speech) ----------
+const FM_VOICES = { 'ar-OM-AbdullahNeural': 'عبدالله (عُماني)', 'ar-OM-AyshaNeural': 'عائشة (عُمانية)', 'ar-SA-HamedNeural': 'حامد (سعودي)', 'ar-SA-ZariyahNeural': 'زارية (سعودية)', 'ar-AE-HamdanNeural': 'حمدان (إماراتي)' };
+const ttsCfg = () => {
+  const t = db.settings.tts;
+  return { key: process.env.AZURE_SPEECH_KEY || t.key, region: process.env.AZURE_SPEECH_REGION || t.region, voice: process.env.FM_VOICE || t.voice || 'ar-OM-AbdullahNeural' };
+};
+const ttsReady = () => { const c = ttsCfg(); return !!(c.key && c.region); };
+const TTS_DIR = path.join(DATA_DIR, 'tts');
+const ttsTexts = new Map(); // hash -> {text, voice}
+const ttsInflight = new Map();
+const ttsHash = (voice, text) => crypto.createHash('sha1').update(voice + '|' + text).digest('hex').slice(0, 20);
+const xmlEsc = (t) => String(t).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
+
+async function azureTTS(text, voice, cfg = ttsCfg()) {
+  const lang = voice.split('-').slice(0, 2).join('-');
+  const ssml = `<speak version='1.0' xml:lang='${lang}'><voice name='${voice}'><prosody rate='-3%'>${xmlEsc(text)}</prosody></voice></speak>`;
+  const r = await fetch(`https://${cfg.region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+    method: 'POST', signal: AbortSignal.timeout(30000),
+    headers: { 'Ocp-Apim-Subscription-Key': cfg.key, 'Content-Type': 'application/ssml+xml',
+      'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3', 'User-Agent': 'AlAbyadMediaFM' },
+    body: ssml,
+  });
+  if (!r.ok) throw new Error(r.status === 401 ? 'مفتاح Azure أو المنطقة غير صحيحة' : r.status === 429 ? 'تم تجاوز حد الاستخدام في Azure' : `Azure HTTP ${r.status}`);
+  return Buffer.from(await r.arrayBuffer());
+}
+function cleanTTS() { // حذف الملفات الصوتية الأقدم من 3 أيام
+  try { for (const f of fs.readdirSync(TTS_DIR)) { const fp = path.join(TTS_DIR, f); if (Date.now() - fs.statSync(fp).mtimeMs > 3 * 864e5) fs.unlinkSync(fp); } } catch {}
+}
+
+app.get('/api/fm/audio/:hash.mp3', async (req, res) => {
+  const h = String(req.params.hash).replace(/[^a-f0-9]/g, '');
+  const fp = path.join(TTS_DIR, h + '.mp3');
+  try {
+    if (!fs.existsSync(fp)) {
+      const item = ttsTexts.get(h);
+      if (!item || !ttsReady()) return res.status(404).end();
+      if (!ttsInflight.has(h)) ttsInflight.set(h, azureTTS(item.text, item.voice).then((buf) => { fs.mkdirSync(TTS_DIR, { recursive: true }); fs.writeFileSync(fp, buf); }).finally(() => ttsInflight.delete(h)));
+      await ttsInflight.get(h);
+    }
+    res.set('Cache-Control', 'public, max-age=86400').type('audio/mpeg').sendFile(fp);
+  } catch (e) { console.log('TTS:', e.message); res.status(502).json({ error: e.message }); }
+});
+
 // ---------- إذاعة الأبيض FM: نشرة صوتية من أخبار الموقع ----------
 function speakable(t, max) {
   t = String(t || '').replace(/https?:\/\/\S+/g, '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
@@ -300,7 +344,14 @@ app.get('/api/fm', (req, res) => {
     items.forEach(news);
   }
   seg.push({ type: 'outro', text: 'وبهذا نصل إلى نهاية النشرة. تابعوا آخر الأخبار على موقع الأبيض ميديا، ونعود إليكم بنشرة جديدة بعد قليل.' });
-  res.json({ generatedAt: new Date().toISOString(), count: seg.filter((x) => x.type === 'news').length, segments: seg });
+  const tts = ttsReady() && !IS_VERCEL;
+  if (tts) {
+    const { voice } = ttsCfg();
+    for (const x of seg) { const h = ttsHash(voice, x.text); ttsTexts.set(h, { text: x.text, voice }); x.audio = `/api/fm/audio/${h}.mp3`; }
+    if (ttsTexts.size > 3000) [...ttsTexts.keys()].slice(0, 1000).forEach((k) => ttsTexts.delete(k));
+  }
+  res.json({ generatedAt: new Date().toISOString(), tts, voiceName: tts ? FM_VOICES[ttsCfg().voice] || ttsCfg().voice : null,
+    count: seg.filter((x) => x.type === 'news').length, segments: seg });
 });
 
 app.get('/health', (req, res) => res.json({ ok: true, articles: db.articles.length }));
@@ -403,6 +454,27 @@ app.post('/api/admin/settings', requireAdmin, async (req, res) => {
   saveDb();
   res.json({ ok: true });
 });
+app.get('/api/admin/tts', requireAdmin, (req, res) => {
+  const c = ttsCfg();
+  res.json({ key: c.key ? c.key.slice(0, 4) + '••••••••' + c.key.slice(-4) : '', region: c.region || '', voice: c.voice, voices: FM_VOICES, ready: ttsReady(), fromEnv: !!process.env.AZURE_SPEECH_KEY });
+});
+app.post('/api/admin/tts', requireAdmin, (req, res) => {
+  const t = db.settings.tts, { key, region, voice } = req.body || {};
+  if (typeof key === 'string' && key.trim() && !key.includes('•')) t.key = key.trim();
+  if (key === '') t.key = '';
+  if (typeof region === 'string') t.region = region.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (FM_VOICES[voice]) t.voice = voice;
+  saveDb();
+  res.json({ ok: true });
+});
+app.post('/api/admin/tts/test', requireAdmin, async (req, res) => {
+  try {
+    if (!ttsReady()) throw new Error('أدخل مفتاح Azure والمنطقة أولاً');
+    const buf = await azureTTS('أهلاً بكم في إذاعة الأبيض إف إم. هذا صوت المذيع الذي سيقرأ عليكم الأخبار.', ttsCfg().voice);
+    res.type('audio/mpeg').send(buf);
+  } catch (e) { res.status(400).json({ error: String(e.message).slice(0, 200) }); }
+});
+
 app.post('/api/admin/test-api', requireAdmin, async (req, res) => {
   try {
     const items = await fetchApi(String((req.body && req.body.query) || 'عمان'));
@@ -441,4 +513,5 @@ if (require.main === module && !IS_VERCEL) app.listen(PORT, () => {
   if (ADMIN_PASSWORD === 'alabyad123') console.log('⚠️ غيّر كلمة مرور لوحة التحكم عبر المتغير ADMIN_PASSWORD');
   fetchAll();
   cron.schedule(`*/${FETCH_EVERY_MIN} * * * *`, fetchAll);
+  cleanTTS(); cron.schedule('0 4 * * *', cleanTTS);
 });

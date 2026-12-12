@@ -96,6 +96,19 @@ th{color:var(--muted);font-weight:700;font-size:13px}
       </div>
 
       <div class="panel">
+        <h2>صوت مذيع إذاعة الأبيض FM <small style="color:var(--muted);font-weight:500;font-size:13px">Microsoft Azure Speech</small></h2>
+        <form class="add" id="ttsForm" style="grid-template-columns:2fr 1fr 1.2fr auto auto">
+          <input id="ttsKey" placeholder="مفتاح Azure Speech (Key 1)" dir="ltr" autocomplete="off">
+          <input id="ttsRegion" placeholder="المنطقة مثل uaenorth" dir="ltr">
+          <select id="ttsVoice"></select>
+          <button type="button" class="btn light" id="ttsTest">▶ اسمع الصوت</button>
+          <button class="btn">حفظ</button>
+        </form>
+        <div class="note" id="ttsNote"></div>
+        <p style="color:var(--muted);font-size:13px;margin:10px 0 0" id="ttsInfo"></p>
+      </div>
+
+      <div class="panel">
         <h2>إضافة مصدر جديد</h2>
         <form class="add" id="addForm">
           <select name="type" id="srcType"><option value="rss">RSS</option><option value="api">API</option></select>
@@ -154,7 +167,7 @@ async function showApp() {
   $('#loginView').hidden = true; $('#appView').hidden = false;
   CATS = await fetch('/api/categories').then((r) => r.json());
   $('#catSel').innerHTML = CATS.map((c) => `<option value="${c.id}">${c.name}</option>`).join('');
-  loadStats(); loadSources(); loadSettings();
+  loadStats(); loadSources(); loadSettings(); loadTTS();
 }
 
 async function loadSettings() {
@@ -183,6 +196,27 @@ $('#srcType').onchange = (e) => {
   $('#srcUrl').placeholder = e.target.value === 'api' ? 'كلمة البحث (مثال: نخل OR وادي الأبيض)' : 'رابط RSS للمصدر https://…';
   $('#srcUrl').dir = e.target.value === 'api' ? 'rtl' : 'ltr';
   $('#testBtn').hidden = e.target.value === 'api';
+};
+
+
+async function loadTTS() {
+  const t = await api('/api/admin/tts');
+  $('#ttsVoice').innerHTML = Object.entries(t.voices).map(([k, v]) => `<option value="${k}" ${k === t.voice ? 'selected' : ''}>${v}</option>`).join('');
+  $('#ttsKey').value = t.key; $('#ttsRegion').value = t.region; $('#ttsKey').disabled = t.fromEnv;
+  $('#ttsInfo').innerHTML = t.ready ? '🟢 المذيع البشري يعمل في الإذاعة. المقاطع تُحفظ تلقائياً حتى لا تُدفع مرتين.' : '⚪ بدون مفتاح، الإذاعة تستخدم صوت جهاز الزائر.';
+}
+$('#ttsForm').onsubmit = async (e) => {
+  e.preventDefault();
+  await api('/api/admin/tts', { method: 'POST', body: { key: $('#ttsKey').value.trim(), region: $('#ttsRegion').value.trim(), voice: $('#ttsVoice').value } });
+  toast('تم حفظ إعدادات الصوت'); loadTTS();
+};
+$('#ttsTest').onclick = async () => {
+  const note = $('#ttsNote'); note.style.display = 'block'; note.textContent = 'جاري تجهيز الصوت…';
+  await api('/api/admin/tts', { method: 'POST', body: { key: $('#ttsKey').value.trim(), region: $('#ttsRegion').value.trim(), voice: $('#ttsVoice').value } });
+  const r = await fetch('/api/admin/tts/test', { method: 'POST' });
+  if (!r.ok) { const d = await r.json().catch(() => ({})); note.textContent = '❌ ' + (d.error || 'تعذر تشغيل الصوت'); return; }
+  const url = URL.createObjectURL(await r.blob()); new Audio(url).play();
+  note.textContent = '✅ هذا صوت المذيع — إذا أعجبك اضغط حفظ.'; loadTTS();
 };
 
 async function loadStats() {
