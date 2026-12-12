@@ -150,9 +150,10 @@ async function rssItems(src) {
   return (feed.items || []).slice(0, 40).map((item) => {
     let title = stripHtml(item.title || '');
     // Google News يضع اسم الموقع في نهاية العنوان
-    let origin = typeof item.source === 'string' ? item.source : (item.source && item.source._) || null;
+    const isGoogle = src.url.includes('news.google.com');
+    let origin = isGoogle ? (typeof item.source === 'string' ? item.source : (item.source && item.source._) || null) : null;
     const dash = title.lastIndexOf(' - ');
-    if (src.url.includes('news.google.com') && dash > 0) { origin = origin || title.slice(dash + 3); title = title.slice(0, dash); }
+    if (isGoogle && dash > 0) { origin = origin || title.slice(dash + 3); title = title.slice(0, dash); }
     return { title, summary: item.contentSnippet || item.summary || item.content || '', link: item.link || item.guid, image: findImage(item), source: origin, published: item.isoDate || item.pubDate };
   });
 }
