@@ -107,6 +107,17 @@ th{color:var(--muted);font-weight:700;font-size:13px}
         <p style="color:var(--muted);font-size:13px;margin:10px 0 0" id="tgInfo"></p>
       </div>
 
+      <div class="panel" id="whPanel">
+        <h2>النشر في قناة واتساب (عبر Make) <label class="switch" title="تشغيل/إيقاف"><input type="checkbox" id="whEnabled"><span></span></label></h2>
+        <form class="add" id="whForm" style="grid-template-columns:3fr auto auto">
+          <input id="whUrl" placeholder="رابط Webhook من Make  https://hook.us2.make.com/…" dir="ltr" autocomplete="off">
+          <button type="button" class="btn light" id="whTest">إرسال تجربة</button>
+          <button class="btn">حفظ</button>
+        </form>
+        <div class="note" id="whNote"></div>
+        <p style="color:var(--muted);font-size:13px;margin:10px 0 0" id="whInfo"></p>
+      </div>
+
       <div class="panel">
         <h2>إضافة مصدر جديد</h2>
         <form class="add" id="addForm">
@@ -166,7 +177,7 @@ async function showApp() {
   $('#loginView').hidden = true; $('#appView').hidden = false;
   CATS = await fetch('/api/categories').then((r) => r.json());
   $('#catSel').innerHTML = CATS.map((c) => `<option value="${c.id}">${c.name}</option>`).join('');
-  loadStats(); loadSources(); loadSettings(); loadTelegram();
+  loadStats(); loadSources(); loadSettings(); loadTelegram(); loadWebhook();
 }
 
 async function loadSettings() {
@@ -225,6 +236,33 @@ $('#tgEnabled').onchange = async (e) => {
   toast(e.target.checked ? 'تم تشغيل النشر التلقائي' : 'تم إيقاف النشر التلقائي'); loadTelegram();
 };
 
+
+async function loadWebhook() {
+  const w = await api('/api/admin/webhook');
+  if (w.vercel) { $('#whPanel').innerHTML = '<h2>النشر في واتساب</h2><p style="color:var(--muted)">يعمل من الموقع الأساسي فقط.</p>'; return; }
+  $('#whUrl').value = w.url; $('#whUrl').disabled = w.fromEnv; $('#whEnabled').checked = w.enabled;
+  const parts = [w.enabled ? '🟢 النشر في واتساب يعمل' : '⚪ النشر في واتساب متوقف', `المنشورات: ${w.posted}`];
+  if (w.lastPost) parts.push('آخر نشر: ' + fmt(w.lastPost));
+  if (w.lastError) parts.push(`<span class="err">آخر خطأ: ${esc(w.lastError)}</span>`);
+  $('#whInfo').innerHTML = parts.join(' · ') + '<br>نفس قواعد تيليجرام: المثبتة 📌 فوراً + خبر محلي واحد في كل تحديث.';
+}
+$('#whForm').onsubmit = async (e) => {
+  e.preventDefault();
+  await api('/api/admin/webhook', { method: 'POST', body: { url: $('#whUrl').value.trim() } });
+  toast('تم حفظ رابط Make'); loadWebhook();
+};
+$('#whTest').onclick = async () => {
+  const note = $('#whNote'); note.style.display = 'block'; note.textContent = 'جاري الإرسال…';
+  const u = $('#whUrl').value.trim(); if (u && !u.includes('•')) await api('/api/admin/webhook', { method: 'POST', body: { url: u } });
+  const r = await api('/api/admin/webhook/test', { method: 'POST' });
+  note.innerHTML = r.ok ? `✅ أُرسل خبر تجريبي إلى Make: <b>${esc(r.title)}</b> — تأكد أنه وصل لقناة واتساب.` : `❌ ${esc(r.error)}`;
+  loadWebhook();
+};
+$('#whEnabled').onchange = async (e) => {
+  await api('/api/admin/webhook', { method: 'POST', body: { enabled: e.target.checked } });
+  toast(e.target.checked ? 'تم تشغيل النشر في واتساب' : 'تم إيقاف النشر في واتساب'); loadWebhook();
+};
+
 async function loadStats() {
   const s = await api('/api/admin/stats');
   $('#stats').innerHTML = [
@@ -257,6 +295,7 @@ async function loadArticles() {
       <button class="btn light sm pin">${a.pinned ? 'إلغاء التثبيت' : '📌 تثبيت'}</button>
       <button class="btn light sm hide">${a.hidden ? 'إظهار' : '🙈 إخفاء'}</button>
       <button class="btn light sm tg" title="إرسال لتيليجرام">✈️</button>
+      <button class="btn light sm wa" title="إرسال لواتساب">🟢</button>
       <button class="btn red sm delA">حذف</button>
     </td>
   </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--muted)">لا توجد أخبار</td></tr>';
@@ -324,6 +363,7 @@ $('#artBody').addEventListener('click', async (e) => {
   if (e.target.classList.contains('pin')) await api('/api/admin/articles/' + id, { method: 'PATCH', body: { pinned: !tr.querySelector('a').textContent.startsWith('📌') } });
   else if (e.target.classList.contains('hide')) await api('/api/admin/articles/' + id, { method: 'PATCH', body: { hidden: !tr.classList.contains('row-hidden') } });
   else if (e.target.classList.contains('tg')) { const r = await api('/api/admin/telegram/post/' + id, { method: 'POST' }); toast(r.ok ? 'تم النشر في تيليجرام ✈️' : r.error); return; }
+  else if (e.target.classList.contains('wa')) { const r = await api('/api/admin/webhook/post/' + id, { method: 'POST' }); toast(r.ok ? 'أُرسل إلى قناة واتساب 🟢' : r.error); return; }
   else if (e.target.classList.contains('delA')) { if (!confirm('حذف الخبر نهائياً؟')) return; await api('/api/admin/articles/' + id, { method: 'DELETE' }); }
   else return;
   loadArticles();
