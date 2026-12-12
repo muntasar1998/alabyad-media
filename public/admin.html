@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة التحكم | الأبيض ميديا</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0b2545;--red:#e63946;--green:#2d9d5c;--line:#e7e9ee;--bg:#f3f5f8;--muted:#6b7280}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Tajawal',system-ui,sans-serif;background:var(--bg);color:#1b1f27}
+button,input,select{font:inherit}
+.wrap{max-width:1100px;margin:0 auto;padding:20px 16px}
+header{background:var(--navy);color:#fff}
+header .wrap{display:flex;align-items:center;justify-content:space-between;padding:14px 16px}
+header h1{margin:0;font-size:20px;display:flex;align-items:center;gap:10px}
+header a{color:#cfd8e6;margin-inline-start:16px}
+.btn{border:0;border-radius:10px;padding:9px 16px;font-weight:700;cursor:pointer;background:var(--navy);color:#fff}
+.btn.red{background:var(--red)} .btn.light{background:#fff;color:var(--navy);border:1px solid var(--line)} .btn.sm{padding:5px 10px;font-size:13px}
+.btn:disabled{opacity:.6;cursor:wait}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:20px}
+.stat{background:#fff;border-radius:14px;padding:16px;border:1px solid var(--line)}
+.stat b{display:block;font-size:30px;color:var(--navy)}
+.stat span{color:var(--muted);font-size:14px}
+.panel{background:#fff;border-radius:14px;border:1px solid var(--line);padding:18px;margin-bottom:20px}
+.panel h2{margin:0 0 14px;font-size:19px;display:flex;justify-content:space-between;align-items:center}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tabs button{background:#fff;border:1px solid var(--line);padding:9px 18px;border-radius:999px;cursor:pointer;font-weight:700}
+.tabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+form.add{display:grid;grid-template-columns:110px 1fr 2fr 130px auto auto;gap:8px}
+.badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:#eef4ff;color:#1d4ed8;margin-inline-start:6px}.badge.api{background:#fff1e6;color:#c2410c}
+input,select{border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:#fff;min-width:0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:right;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--muted);font-weight:700;font-size:13px}
+.url{color:var(--muted);font-size:12px;direction:ltr;text-align:left;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.ok{color:var(--green);font-weight:700}.err{color:var(--red);font-weight:700;font-size:12px}
+.switch{position:relative;width:42px;height:24px;display:inline-block}
+.switch input{opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;background:#cbd2dc;border-radius:99px;cursor:pointer;transition:.2s}
+.switch span::before{content:"";position:absolute;width:18px;height:18px;right:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.switch input:checked+span{background:var(--green)}
+.switch input:checked+span::before{transform:translateX(-18px)}
+.login{max-width:380px;margin:12vh auto;background:#fff;border-radius:18px;padding:30px;text-align:center;border:1px solid var(--line)}
+.login input{width:100%;margin:16px 0 12px;padding:12px}
+.login .btn{width:100%;padding:12px}
+.msg{min-height:22px;color:var(--red);margin-top:8px;font-size:14px}
+.note{background:#eef4ff;border-radius:10px;padding:10px 14px;font-size:14px;margin-top:10px;display:none}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 22px;border-radius:999px;display:none;z-index:9}
+.row-hidden{opacity:.45}
+@media(max-width:760px){form.add{grid-template-columns:1fr}.hide-m{display:none}}
+</style>
+</head>
+<body>
+
+<div id="loginView" class="login" hidden>
+  <img src="/logo.svg" width="64" height="64" alt="" style="margin:auto">
+  <h2>لوحة تحكم الأبيض ميديا</h2>
+  <form id="loginForm">
+    <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password" required>
+    <button class="btn">دخول</button>
+    <div class="msg" id="loginMsg"></div>
+  </form>
+</div>
+
+<div id="appView" hidden>
+  <header><div class="wrap">
+    <h1><img src="/logo.svg" width="34" height="34" alt="">لوحة التحكم</h1>
+    <div><a href="/" target="_blank">عرض الموقع ↗</a><a href="#" id="logout">خروج</a></div>
+  </div></header>
+
+  <div class="wrap">
+    <div class="stats" id="stats"></div>
+
+    <div class="tabs">
+      <button class="on" data-tab="sources">مصادر الأخبار</button>
+      <button data-tab="articles">إدارة الأخبار</button>
+    </div>
+
+    <section id="tab-sources">
+      <div class="panel">
+        <h2>مفتاح API الأخبار <small style="color:var(--muted);font-weight:500;font-size:13px">NewsAPI.org أو GNews.io</small></h2>
+        <form class="add" id="apiForm" style="grid-template-columns:2fr 1fr auto auto">
+          <input name="apiKey" id="apiKey" placeholder="الصق مفتاح API هنا" dir="ltr" autocomplete="off">
+          <select name="apiProvider" id="apiProvider">
+            <option value="auto">تحديد الخدمة تلقائياً</option>
+            <option value="newsapi">NewsAPI.org</option>
+            <option value="gnews">GNews.io</option>
+          </select>
+          <button type="button" class="btn light" id="apiTestBtn">اختبار</button>
+          <button class="btn">حفظ</button>
+        </form>
+        <div class="note" id="apiNote"></div>
+        <p style="color:var(--muted);font-size:13px;margin:10px 0 0" id="apiInfo"></p>
+      </div>
+
+      <div class="panel">
+        <h2>إضافة مصدر جديد</h2>
+        <form class="add" id="addForm">
+          <select name="type" id="srcType"><option value="rss">RSS</option><option value="api">API</option></select>
+          <input name="name" placeholder="اسم المصدر (مثال: جريدة عمان)" required>
+          <input name="url" id="srcUrl" placeholder="رابط RSS للمصدر https://…" dir="ltr" required>
+          <select name="category" id="catSel"></select>
+          <button type="button" class="btn light" id="testBtn">اختبار</button>
+          <button class="btn">إضافة</button>
+        </form>
+        <div class="note" id="testNote"></div>
+        <p style="color:var(--muted);font-size:13px;margin:10px 0 0">💡 أغلب المواقع الإخبارية توفر رابط RSS (ابحث عن أيقونة RSS أو جرّب إضافة <code dir="ltr">/feed</code> أو <code dir="ltr">/rss</code> لرابط الموقع). ولأي موضوع تريده استخدم أخبار جوجل: <code dir="ltr">https://news.google.com/rss/search?q=كلمة&hl=ar&gl=OM&ceid=OM:ar</code></p>
+      </div>
+
+      <div class="panel">
+        <h2>المصادر <button class="btn" id="fetchBtn">جلب الأخبار الآن ⟳</button></h2>
+        <div style="overflow-x:auto"><table>
+          <thead><tr><th>تفعيل</th><th>المصدر</th><th>القسم</th><th class="hide-m">آخر جلب</th><th>الحالة</th><th></th></tr></thead>
+          <tbody id="srcBody"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <section id="tab-articles" hidden>
+      <div class="panel">
+        <h2>الأخبار <input id="artQ" placeholder="بحث بالعنوان أو المصدر…" style="width:min(300px,60%)"></h2>
+        <p style="color:var(--muted);font-size:13px;margin-top:-6px">📌 التثبيت يضع الخبر في الواجهة وشريط العاجل · 🙈 الإخفاء يزيله من الموقع</p>
+        <div style="overflow-x:auto"><table>
+          <thead><tr><th>العنوان</th><th class="hide-m">المصدر</th><th class="hide-m">التاريخ</th><th>إجراءات</th></tr></thead>
+          <tbody id="artBody"></tbody>
+        </table></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let CATS = [];
+const catName = (id) => (CATS.find((c) => c.id === id) || {}).name || id;
+const fmt = (iso) => iso ? new Date(iso).toLocaleString('ar-OM', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+
+async function api(url, opts = {}) {
+  const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  if (r.status === 401 && !url.endsWith('/login')) { showLogin(); throw new Error('401'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'خطأ');
+  return data;
+}
+function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => (el.style.display = 'none'), 2600); }
+function showLogin() { $('#appView').hidden = true; $('#loginView').hidden = false; }
+
+async function showApp() {
+  $('#loginView').hidden = true; $('#appView').hidden = false;
+  CATS = await fetch('/api/categories').then((r) => r.json());
+  $('#catSel').innerHTML = CATS.map((c) => `<option value="${c.id}">${c.name}</option>`).join('');
+  loadStats(); loadSources(); loadSettings();
+}
+
+async function loadSettings() {
+  const st = await api('/api/admin/settings');
+  $('#apiKey').value = st.apiKey; $('#apiProvider').value = st.apiProvider;
+  $('#apiKey').disabled = st.fromEnv;
+  const names = { auto: 'لم تُحدد بعد', newsapi: 'NewsAPI.org', gnews: 'GNews.io' };
+  $('#apiInfo').innerHTML = st.apiKey
+    ? `✅ المفتاح مفعّل${st.fromEnv ? ' (من متغير NEWS_API_KEY)' : ''} · الخدمة: <b>${names[st.apiProvider]}</b> · مصادر API تُجلب كل ${st.apiEveryMin} دقيقة لتوفير الحصة اليومية. أضف مصادر API من النموذج بالأسفل بكتابة كلمة البحث.`
+    : 'أدخل مفتاح API لتفعيل مصادر الأخبار عبر API (تُضاف مصادر جاهزة تلقائياً).';
+}
+$('#apiForm').onsubmit = async (e) => {
+  e.preventDefault();
+  await api('/api/admin/settings', { method: 'POST', body: { apiKey: $('#apiKey').value.trim(), apiProvider: $('#apiProvider').value } });
+  toast('تم حفظ الإعدادات'); loadSettings(); loadSources();
+};
+$('#apiTestBtn').onclick = async () => {
+  const note = $('#apiNote'); note.style.display = 'block'; note.textContent = 'جاري الاختبار…';
+  const k = $('#apiKey').value.trim();
+  if (k && !k.includes('•')) await api('/api/admin/settings', { method: 'POST', body: { apiKey: k, apiProvider: $('#apiProvider').value } });
+  const r = await api('/api/admin/test-api', { method: 'POST', body: { query: 'عمان' } });
+  note.innerHTML = r.ok ? `✅ المفتاح يعمل مع <b>${r.provider === 'gnews' ? 'GNews.io' : 'NewsAPI.org'}</b> — ${r.count} خبر<br><small>${r.sample.map(esc).join(' · ')}</small>` : `❌ ${esc(r.error)}`;
+  loadSettings(); loadSources();
+};
+$('#srcType').onchange = (e) => {
+  $('#srcUrl').placeholder = e.target.value === 'api' ? 'كلمة البحث (مثال: نخل OR وادي الأبيض)' : 'رابط RSS للمصدر https://…';
+  $('#srcUrl').dir = e.target.value === 'api' ? 'rtl' : 'ltr';
+  $('#testBtn').hidden = e.target.value === 'api';
+};
+
+async function loadStats() {
+  const s = await api('/api/admin/stats');
+  $('#stats').innerHTML = [
+    [s.articles, 'إجمالي الأخبار'], [s.today, 'أخبار اليوم'],
+    [`${s.activeSources}/${s.sources}`, 'مصادر مفعّلة'], [s.failing, 'مصادر بها مشكلة'],
+    [`${s.everyMin} د`, 'التحديث التلقائي كل'],
+  ].map(([b, t]) => `<div class="stat"><b>${b}</b><span>${t}</span></div>`).join('');
+}
+
+async function loadSources() {
+  const list = await api('/api/admin/sources');
+  $('#srcBody').innerHTML = list.map((s) => `<tr data-id="${s.id}">
+    <td><label class="switch"><input type="checkbox" class="tog" ${s.active ? 'checked' : ''}><span></span></label></td>
+    <td><b>${esc(s.name)}</b><span class="badge ${s.type}">${s.type === 'api' ? 'API' : 'RSS'}</span><span class="url" title="${esc(s.url)}" ${s.type === 'api' ? 'dir="rtl" style="text-align:right"' : ''}>${s.type === 'api' ? 'بحث: ' : ''}${esc(s.url)}</span></td>
+    <td><select class="catChange">${CATS.map((c) => `<option value="${c.id}" ${c.id === s.category ? 'selected' : ''}>${c.name}</option>`).join('')}</select></td>
+    <td class="hide-m">${fmt(s.lastFetch)}</td>
+    <td>${!s.lastFetch ? '<span style="color:var(--muted)">بانتظار الجلب</span>' : s.lastError ? `<span class="err" title="${esc(s.lastError)}">✕ فشل الجلب</span>` : `<span class="ok">✓ يعمل</span> <small style="color:var(--muted)">+${s.lastCount}</small>`}</td>
+    <td><button class="btn red sm del">حذف</button></td>
+  </tr>`).join('');
+}
+
+async function loadArticles() {
+  const q = $('#artQ').value.trim();
+  const list = await api('/api/admin/articles?q=' + encodeURIComponent(q));
+  $('#artBody').innerHTML = list.map((a) => `<tr data-id="${a.id}" class="${a.hidden ? 'row-hidden' : ''}">
+    <td><a href="${esc(a.link)}" target="_blank" rel="noopener" style="color:inherit">${a.pinned ? '📌 ' : ''}${esc(a.title)}</a></td>
+    <td class="hide-m">${esc(a.source)}</td>
+    <td class="hide-m" style="white-space:nowrap">${fmt(a.published)}</td>
+    <td style="white-space:nowrap">
+      <button class="btn light sm pin">${a.pinned ? 'إلغاء التثبيت' : '📌 تثبيت'}</button>
+      <button class="btn light sm hide">${a.hidden ? 'إظهار' : '🙈 إخفاء'}</button>
+      <button class="btn red sm delA">حذف</button>
+    </td>
+  </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--muted)">لا توجد أخبار</td></tr>';
+}
+
+$('#loginForm').onsubmit = async (e) => {
+  e.preventDefault();
+  try { await api('/api/admin/login', { method: 'POST', body: { password: $('#pw').value } }); showApp(); }
+  catch (err) { $('#loginMsg').textContent = err.message; }
+};
+$('#logout').onclick = async (e) => { e.preventDefault(); await api('/api/admin/logout', { method: 'POST' }); showLogin(); };
+
+document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
+  $('#tab-sources').hidden = b.dataset.tab !== 'sources';
+  $('#tab-articles').hidden = b.dataset.tab !== 'articles';
+  if (b.dataset.tab === 'articles') loadArticles();
+});
+
+$('#addForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const btn = e.target.querySelector('button:not([type])'); btn.disabled = true; btn.textContent = 'جاري الإضافة…';
+  try {
+    const s = await api('/api/admin/sources', { method: 'POST', body: Object.fromEntries(f) });
+    toast(s.lastError ? 'أضيف المصدر لكن تعذر الجلب منه' : `أضيف المصدر وجُلب ${s.lastCount} خبر`);
+    e.target.reset(); $('#srcType').onchange({ target: $('#srcType') }); $('#testNote').style.display = 'none';
+    loadSources(); loadStats();
+  } catch (err) { toast(err.message); }
+  btn.disabled = false; btn.textContent = 'إضافة';
+};
+
+$('#testBtn').onclick = async () => {
+  const url = $('#addForm').url.value.trim(); const note = $('#testNote');
+  if (!url) return toast('اكتب الرابط أولاً');
+  note.style.display = 'block'; note.textContent = 'جاري الاختبار…';
+  const r = await api('/api/admin/test-source', { method: 'POST', body: { url } });
+  note.innerHTML = r.ok ? `✅ الرابط يعمل: <b>${esc(r.title || '')}</b> — ${r.count} خبر<br><small>${r.sample.map(esc).join(' · ')}</small>` : `❌ الرابط لا يعمل: ${esc(r.error)}`;
+};
+
+$('#fetchBtn').onclick = async (e) => {
+  const b = e.target; b.disabled = true; b.textContent = 'جاري الجلب…';
+  try { const r = await api('/api/admin/fetch', { method: 'POST' }); toast(r.busy ? 'الجلب يعمل حالياً' : `تم جلب ${r.added} خبر جديد`); } catch {}
+  b.disabled = false; b.textContent = 'جلب الأخبار الآن ⟳'; loadSources(); loadStats();
+};
+
+$('#srcBody').addEventListener('change', async (e) => {
+  const id = e.target.closest('tr').dataset.id;
+  if (e.target.classList.contains('tog')) { await api('/api/admin/sources/' + id, { method: 'PATCH', body: { active: e.target.checked } }); toast(e.target.checked ? 'تم التفعيل' : 'تم الإيقاف'); loadStats(); }
+  if (e.target.classList.contains('catChange')) { await api('/api/admin/sources/' + id, { method: 'PATCH', body: { category: e.target.value } }); toast('تم تغيير القسم'); }
+});
+$('#srcBody').addEventListener('click', async (e) => {
+  if (!e.target.classList.contains('del')) return;
+  const tr = e.target.closest('tr');
+  if (!confirm('حذف هذا المصدر؟')) return;
+  const withArticles = confirm('هل تريد حذف أخباره المنشورة أيضاً؟') ? '1' : '0';
+  await api(`/api/admin/sources/${tr.dataset.id}?withArticles=${withArticles}`, { method: 'DELETE' });
+  toast('تم الحذف'); loadSources(); loadStats();
+});
+
+let qT; $('#artQ').oninput = () => { clearTimeout(qT); qT = setTimeout(loadArticles, 300); };
+$('#artBody').addEventListener('click', async (e) => {
+  const tr = e.target.closest('tr'); if (!tr || !tr.dataset.id) return;
+  const id = tr.dataset.id;
+  if (e.target.classList.contains('pin')) await api('/api/admin/articles/' + id, { method: 'PATCH', body: { pinned: !tr.querySelector('a').textContent.startsWith('📌') } });
+  else if (e.target.classList.contains('hide')) await api('/api/admin/articles/' + id, { method: 'PATCH', body: { hidden: !tr.classList.contains('row-hidden') } });
+  else if (e.target.classList.contains('delA')) { if (!confirm('حذف الخبر نهائياً؟')) return; await api('/api/admin/articles/' + id, { method: 'DELETE' }); }
+  else return;
+  loadArticles();
+});
+
+api('/api/admin/me').then(showApp).catch(() => showLogin());
+</script>
+</body>
+</html>

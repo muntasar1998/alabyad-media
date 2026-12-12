@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الأبيض ميديا | آخر الأخبار</title>
+<meta name="description" content="الأبيض ميديا — منصة إخبارية تجمع لك آخر الأخبار المحلية والعربية والدولية لحظة بلحظة">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="application/rss+xml" title="الأبيض ميديا" href="/rss.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="topbar wrap">
+    <span id="today"></span>
+    <span id="updated"></span>
+  </div>
+  <div class="brand wrap">
+    <a href="/" class="logo" aria-label="الأبيض ميديا">
+      <img src="/logo.svg" alt="" width="52" height="52">
+      <span><b>الأبيض</b> ميديا<small>أخبارك لحظة بلحظة</small></span>
+    </a>
+    <form id="searchForm" class="search" role="search">
+      <input id="q" type="search" placeholder="ابحث في الأخبار…" aria-label="بحث">
+      <button aria-label="بحث"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </form>
+  </div>
+  <nav class="cats"><div class="wrap" id="cats"></div></nav>
+  <div class="ticker">
+    <div class="wrap ticker-in">
+      <span class="ticker-label">عاجل</span>
+      <div class="ticker-track"><div id="ticker" class="ticker-move"></div></div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <div class="loading">جاري تحميل الأخبار…</div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="logo small"><img src="/logo.svg" alt="" width="36" height="36"><span><b>الأبيض</b> ميديا</span></div>
+    <p>تُجمع الأخبار تلقائياً من مصادرها، وكل خبر يحمل اسم مصدره ورابطه الأصلي.</p>
+    <p class="muted">© <span id="year"></span> الأبيض ميديا · <a href="/rss.xml">خلاصة RSS</a></p>
+  </div>
+</footer>
+
+<div id="modal" class="modal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true">
+    <button class="modal-x" aria-label="إغلاق">×</button>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

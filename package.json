@@ -1,0 +1,19 @@
+{
+  "name": "alabyad-media",
+  "version": "1.0.0",
+  "description": "الأبيض ميديا - منصة أخبار تلقائية",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^5.3.0",
+    "node-cron": "^4.6.0",
+    "rss-parser": "^3.13.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
