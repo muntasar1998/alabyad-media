@@ -64,6 +64,7 @@ function loadDb() {
     };
   }
   db.settings = db.settings || { apiKey: '', apiProvider: 'auto' };
+  db.messages = db.messages || [];
   db.sources.forEach((s) => { s.type = s.type || 'rss'; });
   if (getApiKey()) ensureApiSources();
   saveDb();
@@ -269,6 +270,34 @@ app.get('/rss.xml', (req, res) => {
   res.type('application/rss+xml').send(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>الأبيض ميديا</title><link>${esc(req.protocol + '://' + req.get('host'))}</link><description>آخر الأخبار</description>${items}</channel></rss>`);
 });
 
+// ---------- نموذج تواصل معنا ----------
+const contactHits = new Map(); // ip -> [timestamps]
+app.post('/api/contact', (req, res) => {
+  const { name, email, subject, message, website } = req.body || {};
+  if (website) return res.json({ ok: true }); // حماية من البرامج الآلية
+  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+  const hits = (contactHits.get(ip) || []).filter((t) => Date.now() - t < 3600000);
+  if (hits.length >= 5) return res.status(429).json({ error: 'أرسلت رسائل كثيرة، حاول بعد ساعة' });
+  const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const m = { name: clean(name, 80), email: clean(email, 120), subject: clean(subject, 60), message: String(message || '').trim().slice(0, 3000) };
+  if (!m.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.email) || m.message.length < 5) return res.status(400).json({ error: 'تأكد من الاسم والبريد الإلكتروني والرسالة' });
+  hits.push(Date.now()); contactHits.set(ip, hits);
+  db.messages.unshift({ id: newId(), ...m, read: false, createdAt: new Date().toISOString() });
+  db.messages = db.messages.slice(0, 500);
+  saveDb();
+  res.json({ ok: true });
+});
+app.get('/api/admin/messages', requireAdmin, (req, res) => res.json(db.messages));
+app.patch('/api/admin/messages/:id', requireAdmin, (req, res) => {
+  const m = db.messages.find((x) => x.id === req.params.id);
+  if (!m) return res.status(404).json({ error: 'غير موجود' });
+  if (typeof req.body.read === 'boolean') m.read = req.body.read;
+  saveDb(); res.json(m);
+});
+app.delete('/api/admin/messages/:id', requireAdmin, (req, res) => {
+  db.messages = db.messages.filter((x) => x.id !== req.params.id); saveDb(); res.json({ ok: true });
+});
+
 app.get('/health', (req, res) => res.json({ ok: true, articles: db.articles.length }));
 
 // ---------- لوحة التحكم ----------
@@ -312,6 +341,7 @@ app.get('/api/admin/stats', requireAdmin, (req, res) => {
     sources: db.sources.length,
     activeSources: db.sources.filter((s) => s.active).length,
     failing: db.sources.filter((s) => s.active && s.lastError).length,
+    unread: db.messages.filter((m) => !m.read).length,
     everyMin: FETCH_EVERY_MIN,
     fetching,
   });

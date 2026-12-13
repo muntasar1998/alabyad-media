@@ -48,7 +48,14 @@ th{color:var(--muted);font-weight:700;font-size:13px}
 .msg{min-height:22px;color:var(--red);margin-top:8px;font-size:14px}
 .note{background:#eef4ff;border-radius:10px;padding:10px 14px;font-size:14px;margin-top:10px;display:none}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 22px;border-radius:999px;display:none;z-index:9}
+[hidden]{display:none!important}
 .row-hidden{opacity:.45}
+.inbox{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.inbox.unread{border-color:#c7d7fe;background:#f7f9ff}
+.msg-h{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.msg-h b{color:var(--navy)}
+.msg-b{white-space:pre-wrap;margin:10px 0;font-size:15px;line-height:1.8}
+.msg-a{display:flex;gap:6px;flex-wrap:wrap}
 @media(max-width:760px){form.add{grid-template-columns:1fr}.hide-m{display:none}}
 </style>
 </head>
@@ -76,6 +83,7 @@ th{color:var(--muted);font-weight:700;font-size:13px}
     <div class="tabs">
       <button class="on" data-tab="sources">مصادر الأخبار</button>
       <button data-tab="articles">إدارة الأخبار</button>
+      <button data-tab="messages">رسائل التواصل <span id="unreadBadge" class="badge api" hidden></span></button>
     </div>
 
     <section id="tab-sources">
@@ -115,6 +123,13 @@ th{color:var(--muted);font-weight:700;font-size:13px}
           <thead><tr><th>تفعيل</th><th>المصدر</th><th>القسم</th><th class="hide-m">آخر جلب</th><th>الحالة</th><th></th></tr></thead>
           <tbody id="srcBody"></tbody>
         </table></div>
+      </div>
+    </section>
+
+    <section id="tab-messages" hidden>
+      <div class="panel">
+        <h2>رسائل تواصل معنا</h2>
+        <div id="msgList"></div>
       </div>
     </section>
 
@@ -185,12 +200,33 @@ $('#srcType').onchange = (e) => {
   $('#testBtn').hidden = e.target.value === 'api';
 };
 
+async function loadMessages() {
+  const list = await api('/api/admin/messages');
+  $('#msgList').innerHTML = list.map((m) => `<div class="inbox ${m.read ? '' : 'unread'}" data-id="${m.id}">
+    <div class="msg-h"><div><b>${esc(m.name)}</b> · <a href="mailto:${esc(m.email)}" dir="ltr">${esc(m.email)}</a> <span class="badge">${esc(m.subject || '')}</span></div><small style="color:var(--muted)">${fmt(m.createdAt)}</small></div>
+    <div class="msg-b">${esc(m.message)}</div>
+    <div class="msg-a">
+      <a class="btn sm" href="mailto:${esc(m.email)}?subject=${encodeURIComponent('رد من الأبيض ميديا: ' + (m.subject || ''))}">↩ رد بالبريد</a>
+      <button class="btn light sm mread">${m.read ? 'تعليم كغير مقروءة' : '✓ تعليم كمقروءة'}</button>
+      <button class="btn red sm mdel">حذف</button>
+    </div></div>`).join('') || '<p style="color:var(--muted);text-align:center">لا توجد رسائل بعد</p>';
+}
+$('#msgList').addEventListener('click', async (e) => {
+  const box = e.target.closest('.inbox'); if (!box) return;
+  const id = box.dataset.id;
+  if (e.target.classList.contains('mread')) await api('/api/admin/messages/' + id, { method: 'PATCH', body: { read: box.classList.contains('unread') } });
+  else if (e.target.classList.contains('mdel')) { if (!confirm('حذف الرسالة؟')) return; await api('/api/admin/messages/' + id, { method: 'DELETE' }); }
+  else return;
+  loadMessages(); loadStats();
+});
+
 async function loadStats() {
   const s = await api('/api/admin/stats');
+  const ub = $('#unreadBadge'); ub.hidden = !s.unread; ub.textContent = s.unread;
   $('#stats').innerHTML = [
     [s.articles, 'إجمالي الأخبار'], [s.today, 'أخبار اليوم'],
     [`${s.activeSources}/${s.sources}`, 'مصادر مفعّلة'], [s.failing, 'مصادر بها مشكلة'],
-    [`${s.everyMin} د`, 'التحديث التلقائي كل'],
+    [`${s.everyMin} د`, 'التحديث التلقائي كل'], [s.unread, 'رسائل جديدة'],
   ].map(([b, t]) => `<div class="stat"><b>${b}</b><span>${t}</span></div>`).join('');
 }
 
@@ -232,7 +268,9 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
   $('#tab-sources').hidden = b.dataset.tab !== 'sources';
   $('#tab-articles').hidden = b.dataset.tab !== 'articles';
+  $('#tab-messages').hidden = b.dataset.tab !== 'messages';
   if (b.dataset.tab === 'articles') loadArticles();
+  if (b.dataset.tab === 'messages') loadMessages();
 });
 
 $('#addForm').onsubmit = async (e) => {

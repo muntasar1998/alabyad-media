@@ -138,12 +138,101 @@ $('#searchForm').addEventListener('submit', (e) => {
   location.hash = q ? '#/search/' + encodeURIComponent(q) : '#/';
 });
 
+
+// ===================== الصفحات الثابتة =====================
+const UPDATED = 'آخر تحديث: ديسمبر 2026';
+const PAGES = {
+  about: { title: 'من نحن', html: `
+    <p><b>الأبيض ميديا</b> منصة إخبارية عربية إلكترونية، تجمع لك أحدث الأخبار المحلية في سلطنة عُمان والأخبار العربية والدولية من مصادر إخبارية موثوقة، وتعرضها في مكان واحد بشكل مرتب وسهل.</p>
+    <h2>رسالتنا</h2>
+    <p>أن نوفر للقارئ العربي متابعة سريعة وشاملة للأخبار لحظة بلحظة، مع احترام حقوق المصادر وذكر اسم كل مصدر ورابط خبره الأصلي.</p>
+    <h2>كيف نعمل</h2>
+    <ul>
+      <li>نتابع مجموعة من المواقع والوكالات الإخبارية، ونجلب أحدث أخبارها تلقائياً على مدار الساعة.</li>
+      <li>نصنّف الأخبار في أقسام: محليات، عربي، دولي، اقتصاد، رياضة، تقنية.</li>
+      <li>نعرض عنوان الخبر وملخصه مع اسم المصدر، وزر لقراءة الخبر كاملاً في موقعه الأصلي.</li>
+    </ul>
+    <h2>قيمنا</h2>
+    <ul>
+      <li><b>الدقة:</b> ننقل الأخبار من مصادرها كما هي ونذكر المصدر دائماً.</li>
+      <li><b>السرعة:</b> تحديث مستمر لتصلك الأخبار فور نشرها.</li>
+      <li><b>الحياد:</b> نعرض الأخبار من مصادر متنوعة دون تحيز.</li>
+    </ul>
+    <p>لأي ملاحظة أو اقتراح يسعدنا تواصلك عبر صفحة <a href="#/page/contact">تواصل معنا</a>.</p>` },
+  contact: { title: 'تواصل معنا', html: `
+    <p>يسعدنا تواصلك معنا لأي استفسار أو اقتراح أو ملاحظة، أو لطلب إزالة محتوى. اكتب رسالتك وسنرد عليك في أقرب وقت على بريدك الإلكتروني.</p>
+    <form class="cform" id="contactForm" novalidate>
+      <div><label for="cName">الاسم</label><input id="cName" name="name" required maxlength="80" autocomplete="name"></div>
+      <div><label for="cEmail">البريد الإلكتروني</label><input id="cEmail" name="email" type="email" required maxlength="120" dir="ltr" autocomplete="email"></div>
+      <div class="full"><label for="cSubject">نوع الرسالة</label>
+        <select id="cSubject" name="subject"><option>استفسار عام</option><option>اقتراح أو ملاحظة</option><option>تصحيح خبر</option><option>طلب إزالة محتوى</option><option>إعلانات وتعاون</option></select></div>
+      <div class="full"><label for="cMessage">الرسالة</label><textarea id="cMessage" name="message" required maxlength="3000"></textarea></div>
+      <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <div class="cmsg" id="cMsg" role="status"></div>
+      <button type="submit">إرسال الرسالة</button>
+    </form>` },
+  copyright: { title: 'حقوق النشر', html: `
+    <h2>حقوق الأخبار</h2>
+    <p>الأخبار المعروضة في الأبيض ميديا تُجمع من مصادرها عبر خلاصات الأخبار المتاحة للعامة. حقوق كل خبر ونصه الكامل وصوره محفوظة لمصدره الأصلي، ويظهر اسم المصدر مع كل خبر.</p>
+    <p>نعرض عنوان الخبر وملخصاً قصيراً فقط، مع رابط مباشر لقراءة الخبر كاملاً في موقع المصدر، ولا ننسخ المقالات كاملة.</p>
+    <h2>حقوق الموقع</h2>
+    <p>اسم <b>الأبيض ميديا</b> وشعارها وتصميم الموقع وتنظيم المحتوى ملك للأبيض ميديا، ولا يجوز نسخها أو استخدامها دون إذن مسبق.</p>
+    <h2>طلب إزالة محتوى</h2>
+    <p>إذا كنت مالك محتوى وترى أن عرضه في موقعنا يخالف حقوقك، أرسل لنا طلباً عبر صفحة <a href="#/page/contact">تواصل معنا</a> واختر "طلب إزالة محتوى"، مع رابط الخبر وما يثبت ملكيتك، وسنراجعه ونزيله في أسرع وقت.</p>
+    <h2>إخلاء المسؤولية</h2>
+    <p>المحتوى المنشور يعبّر عن مصادره، والأبيض ميديا غير مسؤولة عن دقة ما تنشره المصادر الخارجية أو عن محتوى المواقع التي ننقلك إليها.</p>` },
+  privacy: { title: 'سياسة الخصوصية', html: `
+    <p>نحترم خصوصيتك. توضح هذه السياسة المعلومات التي نتعامل معها عند استخدامك موقع الأبيض ميديا وكيف نستخدمها.</p>
+    <h2>المعلومات التي نجمعها</h2>
+    <ul>
+      <li><b>عند تصفح الموقع:</b> لا نطلب منك تسجيل حساب، ولا نجمع معلومات شخصية عنك.</li>
+      <li><b>عند التواصل معنا:</b> نحفظ الاسم والبريد الإلكتروني والرسالة التي ترسلها عبر نموذج التواصل، لنتمكن من الرد عليك فقط.</li>
+      <li><b>سجلات تقنية:</b> قد يسجل خادم الاستضافة معلومات تقنية عامة مثل عنوان IP ونوع المتصفح لأغراض الأمان وتشغيل الموقع.</li>
+    </ul>
+    <h2>ملفات تعريف الارتباط (Cookies)</h2>
+    <p>لا نستخدم ملفات تعريف الارتباط للتتبع أو الإعلانات. يُستخدم ملف واحد فقط لتسجيل دخول المشرفين إلى لوحة التحكم.</p>
+    <h2>خدمات خارجية</h2>
+    <p>تُعرض صور الأخبار من مواقع مصادرها، ويُحمّل خط الموقع من خدمة Google Fonts، وقد تتلقى هذه الجهات معلومات تقنية عامة عند تحميلها. وعند الضغط على رابط خبر تنتقل إلى موقع المصدر، وتنطبق عليه سياسة خصوصيته.</p>
+    <h2>مشاركة المعلومات</h2>
+    <p>لا نبيع معلوماتك ولا نشاركها مع أي طرف آخر، إلا إذا طلبت جهة رسمية ذلك وفق القانون.</p>
+    <h2>حقوقك</h2>
+    <p>يمكنك طلب حذف رسائلك وبياناتك التي أرسلتها لنا في أي وقت عبر صفحة <a href="#/page/contact">تواصل معنا</a>.</p>
+    <h2>تعديل السياسة</h2>
+    <p>قد نحدّث هذه السياسة من وقت لآخر، ويظهر تاريخ آخر تحديث أعلى الصفحة.</p>` },
+};
+
+function renderPage(slug) {
+  const pg = PAGES[slug];
+  if (!pg) return renderHome();
+  setActive('-');
+  document.title = `${pg.title} | الأبيض ميديا`;
+  main.innerHTML = `<article class="page-box"><h1>${pg.title}</h1><div class="updated">${UPDATED}</div><div class="bar"></div>${pg.html}</article>`;
+  const f = $('#contactForm');
+  if (f) f.onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = $('#cMsg'), btn = f.querySelector('button');
+    const body = Object.fromEntries(new FormData(f));
+    if (!body.name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email) || body.message.trim().length < 5) {
+      msg.className = 'cmsg err'; msg.textContent = 'تأكد من كتابة الاسم والبريد الإلكتروني والرسالة.'; return;
+    }
+    btn.disabled = true; btn.textContent = 'جاري الإرسال…';
+    try {
+      const r = await fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'تعذر الإرسال');
+      f.reset(); msg.className = 'cmsg ok'; msg.textContent = 'شكراً لتواصلك! وصلت رسالتك وسنرد عليك قريباً.';
+    } catch (err) { msg.className = 'cmsg err'; msg.textContent = err.message; }
+    btn.disabled = false; btn.textContent = 'إرسال الرسالة';
+  };
+}
+
 function route() {
   const h = location.hash;
   window.scrollTo(0, 0);
   let m;
   if ((m = h.match(/^#\/cat\/(\w+)/))) return renderList({ category: m[1] });
   if ((m = h.match(/^#\/search\/(.+)/))) return renderList({ q: decodeURIComponent(m[1]) });
+  if ((m = h.match(/^#\/page\/(\w+)/))) return renderPage(m[1]);
   return renderHome();
 }
 
