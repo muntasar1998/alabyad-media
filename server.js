@@ -217,7 +217,42 @@ async function fetchAll(force = false) {
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '100kb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+// ---------- إعلانات Google AdSense ----------
+const PUB_RE = /^ca-pub-\d{10,20}$/;
+const SLOT_RE = /^\d{6,20}$/;
+function getAds() {
+  const a = (db && db.settings && db.settings.ads) || {};
+  const client = process.env.ADSENSE_CLIENT || a.client || '';
+  return {
+    enabled: process.env.ADSENSE_CLIENT ? true : !!a.enabled,
+    client: PUB_RE.test(client) ? client : '',
+    slotTop: process.env.ADSENSE_SLOT_TOP || a.slotTop || '',
+    slotArticle: process.env.ADSENSE_SLOT_ARTICLE || a.slotArticle || '',
+    fromEnv: !!process.env.ADSENSE_CLIENT,
+  };
+}
+// الصفحة الرئيسية: يُضاف كود AdSense داخل <head> من الخادم حتى يكتشفه جوجل عند مراجعة الموقع
+const INDEX_FILE = path.join(__dirname, 'public', 'index.html');
+app.get(['/', '/index.html'], (req, res) => {
+  let html = fs.readFileSync(INDEX_FILE, 'utf8');
+  const ads = getAds();
+  if (ads.enabled && ads.client) {
+    html = html.replace('</head>', `<meta name="google-adsense-account" content="${ads.client}">\n<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ads.client}" crossorigin="anonymous"></script>\n</head>`);
+  }
+  res.set('Cache-Control', 'no-cache').type('html').send(html);
+});
+// ملف ads.txt المطلوب من جوجل
+app.get('/ads.txt', (req, res) => {
+  const ads = getAds();
+  if (!ads.client) return res.status(404).type('text').send('');
+  res.type('text').send(`google.com, ${ads.client.replace('ca-', '')}, DIRECT, f08c47fec0942fa0\n`);
+});
+app.get('/api/ads', (req, res) => {
+  const { enabled, client, slotTop, slotArticle } = getAds();
+  res.json(enabled && client ? { enabled: true, client, slotTop, slotArticle } : { enabled: false });
+});
+
+app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 const publicArticle = ({ hidden, fetchedAt, ...a }) => a;
 
@@ -385,6 +420,17 @@ app.post('/api/admin/test-source', requireAdmin, async (req, res) => {
   } catch (e) { res.json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
 });
 app.post('/api/admin/fetch', requireAdmin, async (req, res) => res.json(await fetchAll(true)));
+
+app.get('/api/admin/ads', requireAdmin, (req, res) => res.json(getAds()));
+app.post('/api/admin/ads', requireAdmin, (req, res) => {
+  const { enabled, client, slotTop, slotArticle } = req.body || {};
+  const c = String(client || '').trim(), t = String(slotTop || '').trim(), ar = String(slotArticle || '').trim();
+  if (c && !PUB_RE.test(c)) return res.status(400).json({ error: 'معرّف الناشر يجب أن يكون بالشكل ca-pub-1234567890123456' });
+  if ((t && !SLOT_RE.test(t)) || (ar && !SLOT_RE.test(ar))) return res.status(400).json({ error: 'رقم الوحدة الإعلانية يجب أن يكون أرقاماً فقط' });
+  db.settings.ads = { enabled: !!enabled, client: c, slotTop: t, slotArticle: ar };
+  saveDb();
+  res.json({ ok: true });
+});
 
 const maskKey = (k) => (k ? k.slice(0, 4) + '••••••••' + k.slice(-4) : '');
 app.get('/api/admin/settings', requireAdmin, (req, res) => res.json({

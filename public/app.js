@@ -98,6 +98,28 @@ async function loadMore() {
   listState.page++;
 }
 
+// ---------- إعلانات Google AdSense ----------
+let ADS = { enabled: false };
+function adUnit(slot) {
+  return `<span class="ad-label">إعلان</span><ins class="adsbygoogle" style="display:block" data-ad-client="${ADS.client}" data-ad-slot="${slot}" data-ad-format="auto" data-full-width-responsive="true"></ins>`;
+}
+function pushAd(box) {
+  if (!box) return;
+  const ins = box.querySelector('ins.adsbygoogle:not([data-adsbygoogle-status])');
+  if (ins) try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch {}
+}
+async function initAds() {
+  try { ADS = await fetch('/api/ads').then((r) => r.json()); } catch { return; }
+  if (!ADS.enabled || !ADS.client) return;
+  if (!document.querySelector('script[src*="adsbygoogle.js"]')) {
+    const sc = document.createElement('script');
+    sc.async = true; sc.crossOrigin = 'anonymous';
+    sc.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + ADS.client;
+    document.head.appendChild(sc);
+  }
+  if (ADS.slotTop) { const box = $('#adTop'); box.innerHTML = adUnit(ADS.slotTop); box.hidden = false; pushAd(box); }
+}
+
 function openArticle(a) {
   const share = `https://wa.me/?text=${encodeURIComponent(a.title + '\n' + a.link + '\nعبر الأبيض ميديا')}`;
   $('#modalBody').innerHTML = `
@@ -112,8 +134,10 @@ function openArticle(a) {
         <a class="btn wa" href="${share}" target="_blank" rel="noopener">مشاركة واتساب</a>
         <button class="btn ghost" id="copyBtn">نسخ الرابط</button>
       </div>
+      ${ADS.enabled && ADS.slotArticle ? `<div class="ad-article" id="adArticle">${adUnit(ADS.slotArticle)}</div>` : ''}
     </div>`;
   $('#modal').hidden = false;
+  pushAd($('#adArticle'));
   document.body.style.overflow = 'hidden';
   $('#copyBtn').onclick = () => navigator.clipboard.writeText(a.link).then(() => ($('#copyBtn').textContent = 'تم النسخ ✓'));
 }
@@ -190,7 +214,9 @@ const PAGES = {
       <li><b>سجلات تقنية:</b> قد يسجل خادم الاستضافة معلومات تقنية عامة مثل عنوان IP ونوع المتصفح لأغراض الأمان وتشغيل الموقع.</li>
     </ul>
     <h2>ملفات تعريف الارتباط (Cookies)</h2>
-    <p>لا نستخدم ملفات تعريف الارتباط للتتبع أو الإعلانات. يُستخدم ملف واحد فقط لتسجيل دخول المشرفين إلى لوحة التحكم.</p>
+    <p>يُستخدم ملف واحد لتسجيل دخول المشرفين إلى لوحة التحكم. كما يعرض الموقع إعلانات من <b>Google AdSense</b>، وتستخدم جوجل وشركاؤها ملفات تعريف الارتباط لعرض الإعلانات بناءً على زياراتك السابقة لهذا الموقع ومواقع أخرى.</p>
+    <h2>الإعلانات</h2>
+    <p>يمكنك إيقاف الإعلانات المخصصة من <a href="https://adssettings.google.com" target="_blank" rel="noopener">إعدادات الإعلانات في جوجل</a>، ومعرفة المزيد عن طريقة استخدام جوجل للبيانات من <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">هذه الصفحة</a>.</p>
     <h2>خدمات خارجية</h2>
     <p>تُعرض صور الأخبار من مواقع مصادرها، ويُحمّل خط الموقع من خدمة Google Fonts، وقد تتلقى هذه الجهات معلومات تقنية عامة عند تحميلها. وعند الضغط على رابط خبر تنتقل إلى موقع المصدر، وتنطبق عليه سياسة خصوصيته.</p>
     <h2>مشاركة المعلومات</h2>
@@ -241,6 +267,7 @@ function route() {
   $('#year').textContent = new Date().getFullYear();
   CATS = await fetch('/api/categories').then((r) => r.json());
   $('#cats').innerHTML = `<a href="#/" data-cat="">الرئيسية</a>` + CATS.map((c) => `<a href="#/cat/${c.id}" data-cat="${c.id}">${c.name}</a>`).join('');
+  initAds();
   window.addEventListener('hashchange', route);
   route();
   // تحديث تلقائي للصفحة الرئيسية كل 5 دقائق

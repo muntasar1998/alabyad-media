@@ -83,6 +83,7 @@ th{color:var(--muted);font-weight:700;font-size:13px}
     <div class="tabs">
       <button class="on" data-tab="sources">مصادر الأخبار</button>
       <button data-tab="articles">إدارة الأخبار</button>
+      <button data-tab="ads">الإعلانات</button>
       <button data-tab="messages">رسائل التواصل <span id="unreadBadge" class="badge api" hidden></span></button>
     </div>
 
@@ -123,6 +124,27 @@ th{color:var(--muted);font-weight:700;font-size:13px}
           <thead><tr><th>تفعيل</th><th>المصدر</th><th>القسم</th><th class="hide-m">آخر جلب</th><th>الحالة</th><th></th></tr></thead>
           <tbody id="srcBody"></tbody>
         </table></div>
+      </div>
+    </section>
+
+    <section id="tab-ads" hidden>
+      <div class="panel">
+        <h2>إعلانات Google AdSense</h2>
+        <form id="adsForm" style="display:grid;gap:12px;max-width:560px">
+          <label style="display:flex;gap:8px;align-items:center;font-weight:700"><input type="checkbox" id="adsEnabled" style="width:auto"> تفعيل الإعلانات في الموقع</label>
+          <label style="display:grid;gap:4px;font-weight:700">معرّف الناشر (Publisher ID)<input id="adsClient" dir="ltr" placeholder="ca-pub-1234567890123456" autocomplete="off"></label>
+          <label style="display:grid;gap:4px;font-weight:700">رقم وحدة البانر أعلى الصفحة (Ad slot)<input id="adsSlotTop" dir="ltr" inputmode="numeric" placeholder="1234567890" autocomplete="off"></label>
+          <label style="display:grid;gap:4px;font-weight:700">رقم وحدة الإعلان داخل صفحة الخبر (Ad slot)<input id="adsSlotArticle" dir="ltr" inputmode="numeric" placeholder="1234567890" autocomplete="off"></label>
+          <div><button class="btn">حفظ</button></div>
+        </form>
+        <p style="color:var(--muted);font-size:13px;line-height:1.9;margin-top:14px" id="adsInfo"></p>
+        <div class="note" style="display:block;line-height:1.9">
+          <b>خطوات التفعيل:</b><br>
+          1. سجّل في <a href="https://adsense.google.com" target="_blank" rel="noopener">adsense.google.com</a> وأضف موقع <b dir="ltr">alabyadmedia.com</b>.<br>
+          2. انسخ معرّف الناشر (يبدأ بـ ca-pub) والصقه هنا، فعّل الإعلانات واحفظ — سيُضاف كود التحقق وملف ads.txt تلقائياً.<br>
+          3. ارجع لـ AdSense واضغط "طلب مراجعة". الموافقة تأخذ عادةً من أيام إلى أسبوعين.<br>
+          4. بعد الموافقة: من AdSense ← الإعلانات ← حسب الوحدة الإعلانية، أنشئ وحدتي "إعلان صوري (Display)" وانسخ رقم كل وحدة (data-ad-slot) هنا.
+        </div>
       </div>
     </section>
 
@@ -169,7 +191,7 @@ async function showApp() {
   $('#loginView').hidden = true; $('#appView').hidden = false;
   CATS = await fetch('/api/categories').then((r) => r.json());
   $('#catSel').innerHTML = CATS.map((c) => `<option value="${c.id}">${c.name}</option>`).join('');
-  loadStats(); loadSources(); loadSettings();
+  loadStats(); loadSources(); loadSettings(); loadAds();
 }
 
 async function loadSettings() {
@@ -269,6 +291,7 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   $('#tab-sources').hidden = b.dataset.tab !== 'sources';
   $('#tab-articles').hidden = b.dataset.tab !== 'articles';
   $('#tab-messages').hidden = b.dataset.tab !== 'messages';
+  $('#tab-ads').hidden = b.dataset.tab !== 'ads';
   if (b.dataset.tab === 'articles') loadArticles();
   if (b.dataset.tab === 'messages') loadMessages();
 });
@@ -324,6 +347,22 @@ $('#artBody').addEventListener('click', async (e) => {
   else return;
   loadArticles();
 });
+
+async function loadAds() {
+  const a = await api('/api/admin/ads');
+  $('#adsEnabled').checked = a.enabled; $('#adsClient').value = a.client; $('#adsSlotTop').value = a.slotTop; $('#adsSlotArticle').value = a.slotArticle;
+  ['adsEnabled', 'adsClient', 'adsSlotTop', 'adsSlotArticle'].forEach((id) => ($('#' + id).disabled = a.fromEnv));
+  $('#adsInfo').innerHTML = a.fromEnv ? 'الإعدادات مأخوذة من متغيرات البيئة ADSENSE_* في Railway.'
+    : a.enabled && a.client ? `✅ الإعلانات مفعّلة · ملف <a href="/ads.txt" target="_blank">ads.txt</a> جاهز${a.slotTop || a.slotArticle ? '' : ' · أضف أرقام الوحدات بعد موافقة جوجل لتظهر الإعلانات'}`
+    : 'الإعلانات غير مفعّلة حالياً.';
+}
+$('#adsForm').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/admin/ads', { method: 'POST', body: { enabled: $('#adsEnabled').checked, client: $('#adsClient').value, slotTop: $('#adsSlotTop').value, slotArticle: $('#adsSlotArticle').value } });
+    toast('تم حفظ إعدادات الإعلانات'); loadAds();
+  } catch (err) { toast(err.message); }
+};
 
 api('/api/admin/me').then(showApp).catch(() => showLogin());
 </script>
