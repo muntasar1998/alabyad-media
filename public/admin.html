@@ -351,8 +351,8 @@ $('#artBody').addEventListener('click', async (e) => {
 async function loadAds() {
   const a = await api('/api/admin/ads');
   $('#adsEnabled').checked = a.enabled; $('#adsClient').value = a.client; $('#adsSlotTop').value = a.slotTop; $('#adsSlotArticle').value = a.slotArticle;
-  ['adsEnabled', 'adsClient', 'adsSlotTop', 'adsSlotArticle'].forEach((id) => ($('#' + id).disabled = a.fromEnv));
-  $('#adsInfo').innerHTML = a.fromEnv ? 'الإعدادات مأخوذة من متغيرات البيئة ADSENSE_* في Railway.'
+  ['adsEnabled', 'adsClient'].forEach((id) => ($('#' + id).disabled = a.fromEnv));
+  $('#adsInfo').innerHTML = a.fromEnv ? `✅ الإعلانات مفعّلة بمعرّف الناشر من Railway (ADSENSE_CLIENT) · ملف <a href="/ads.txt" target="_blank">ads.txt</a> جاهز${a.slotTop || a.slotArticle ? '' : ' · أضف أرقام الوحدات بعد موافقة جوجل لتظهر الإعلانات'}`
     : a.enabled && a.client ? `✅ الإعلانات مفعّلة · ملف <a href="/ads.txt" target="_blank">ads.txt</a> جاهز${a.slotTop || a.slotArticle ? '' : ' · أضف أرقام الوحدات بعد موافقة جوجل لتظهر الإعلانات'}`
     : 'الإعلانات غير مفعّلة حالياً.';
 }

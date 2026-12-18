@@ -427,7 +427,7 @@ app.post('/api/admin/ads', requireAdmin, (req, res) => {
   const c = String(client || '').trim(), t = String(slotTop || '').trim(), ar = String(slotArticle || '').trim();
   if (c && !PUB_RE.test(c)) return res.status(400).json({ error: 'معرّف الناشر يجب أن يكون بالشكل ca-pub-1234567890123456' });
   if ((t && !SLOT_RE.test(t)) || (ar && !SLOT_RE.test(ar))) return res.status(400).json({ error: 'رقم الوحدة الإعلانية يجب أن يكون أرقاماً فقط' });
-  db.settings.ads = { enabled: !!enabled, client: c, slotTop: t, slotArticle: ar };
+  db.settings.ads = { enabled: !!enabled, client: c || (db.settings.ads || {}).client || '', slotTop: t, slotArticle: ar };
   saveDb();
   res.json({ ok: true });
 });
